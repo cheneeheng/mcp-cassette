@@ -17,11 +17,35 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 REFERENCE_SERVER = str(Path(__file__).parent / "reference_server" / "server.py")
 
 PROTOCOL_VERSION = "2024-11-05"
+
+# Seconds a test waits for one event of a subprocess before it fails. Four times the
+# longest wait measured, 14.5 s to a recording's first answer on a machine at full load.
+WAIT_LIMIT = 60.0
+
+
+def wait_for_line(
+    proc: subprocess.Popen[bytes],
+    stream: IO[bytes] | None,
+    limit: float = WAIT_LIMIT,
+) -> str:
+    """Wait for the next line of ``stream``, a pipe of ``proc``.
+
+    Kills ``proc`` after ``limit`` seconds, which ends the blocking read, and fails.
+    """
+    assert stream is not None
+    killer = threading.Timer(limit, proc.kill)
+    killer.start()
+    try:
+        line = stream.readline()
+    finally:
+        killer.cancel()
+    assert line, f"no line from the process within {limit:g} s, or it ended first"
+    return line.decode("utf-8", errors="replace")
 
 
 def reference_server_cmd(*extra: str) -> list[str]:

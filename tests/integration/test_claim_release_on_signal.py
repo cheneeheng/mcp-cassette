@@ -10,7 +10,12 @@ import time
 from pathlib import Path
 
 import pytest
-from scripted_client import initialize_sequence, reference_server_cmd
+from scripted_client import (
+    WAIT_LIMIT,
+    initialize_sequence,
+    reference_server_cmd,
+    wait_for_line,
+)
 
 from mcp_cassette.cassette import Cassette
 from mcp_cassette.session.claim import claim_path
@@ -70,19 +75,14 @@ def test_sigint_mid_recording_releases_the_claim(tmp_path: Path) -> None:
 def test_ctrl_break_mid_recording_releases_the_claim(tmp_path: Path) -> None:
     cassette = tmp_path / "demo.mcp.json"
     proc = _start(
-        _record_cmd(cassette, *reference_server_cmd()),
+        _record_cmd(cassette, *reference_server_cmd("--ignore-ctrl-break")),
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,  # type: ignore[attr-defined]
     )
     try:
-        time.sleep(3.0)
+        wait_for_line(proc, proc.stdout)  # the server's answer: the recording runs
+        assert claim_path(cassette).exists()
         proc.send_signal(signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
-        try:
-            proc.wait(timeout=6)
-        except subprocess.TimeoutExpired:
-            pytest.skip(
-                "CTRL_BREAK_EVENT not deliverable in this environment (no console, "
-                "e.g. under `uv run`); run `python -m pytest` from a terminal"
-            )
+        proc.wait(timeout=WAIT_LIMIT)
     finally:
         if proc.poll() is None:
             proc.kill()

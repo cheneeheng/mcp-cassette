@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripted_client import initialize_sequence, tool_call
+from scripted_client import (
+    WAIT_LIMIT,
+    initialize_sequence,
+    tool_call,
+    wait_for_line,
+)
 from scripted_http_client import (
     free_port,
     in_process_server,
@@ -233,12 +238,13 @@ def test_cli_record_url_with_max_idle(ref_server: str, tmp_path: Path) -> None:
             "--url",
             ref_server,
             "--max-idle",
-            "2.0",
+            # Must outlast the client's own silence between the banner and its first
+            # request: 2.5 s at most, measured on a machine at full load.
+            "10",
         ],
         stderr=subprocess.PIPE,
     )
-    assert proc.stderr is not None
-    banner = proc.stderr.readline().decode("utf-8", errors="replace")
+    banner = wait_for_line(proc, proc.stderr)
     assert "recording at http://127.0.0.1:" in banner
     url = banner.split("recording at ", 1)[1].split(" ")[0].strip()
     wait_for_port(int(url.split(":")[2].split("/")[0]))
@@ -246,7 +252,7 @@ def test_cli_record_url_with_max_idle(ref_server: str, tmp_path: Path) -> None:
         url, [*initialize_sequence(), tool_call(2, "echo", {"text": "cli"})]
     )
     assert result.response_for(2) is not None
-    rc = proc.wait(timeout=30)
+    rc = proc.wait(timeout=WAIT_LIMIT)
     assert rc == 0  # --max-idle shutdown is a clean exit
     cassette = Cassette.load(cassette_path)
     assert cassette.transport == "http"

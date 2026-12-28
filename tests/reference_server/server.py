@@ -12,10 +12,13 @@ Run directly over stdio::
 ``kind="raw"`` handling can be exercised. ``--tools-variant v2`` serves the same tools
 "one release later": ``echo`` has a changed description and an extra input-schema
 property, so ``check`` can be shown a server whose surface moved.
+``--ignore-ctrl-break`` (Windows) leaves Ctrl+Break, which reaches the server together
+with the recorder, to the recorder alone.
 """
 
 from __future__ import annotations
 
+import signal
 import sys
 
 from mcp.server.fastmcp import Context, FastMCP
@@ -116,6 +119,8 @@ def main() -> None:
         # kind="raw" message rather than treating it as fatal.
         sys.stdout.write("this line is not JSON-RPC\n")
         sys.stdout.flush()
+    if "--ignore-ctrl-break" in sys.argv:
+        signal.signal(signal.SIGBREAK, signal.SIG_IGN)
     mcp.run()
 
 

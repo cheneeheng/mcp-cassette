@@ -11,10 +11,12 @@ from pathlib import Path
 
 import pytest
 from scripted_client import (
+    WAIT_LIMIT,
     initialize_sequence,
     reference_server_cmd,
     run_session,
     tool_call,
+    wait_for_line,
 )
 
 from mcp_cassette.cassette import Cassette
@@ -233,12 +235,11 @@ def test_ctrl_break_finalizes_cassette(tmp_path: Path) -> None:
     # Windows analog of test_sigterm_finalizes_cassette: Ctrl+Break must finalize the
     # cassette (via the SIGBREAK handler), not abort the proxy (STATUS_CONTROL_C_EXIT).
     #
-    # Delivering CTRL_BREAK_EVENT needs a real Windows console shared with the target's
-    # process group. Some launchers (notably `uv run`) run without a console, so the
-    # event never reaches the proxy; the test skips in that case rather than hang.
+    # The event reaches the whole process group. The server ignores it, so the exit is
+    # always the proxy's own and never the one after a server that died first.
     cassette = tmp_path / "demo.json"
     proc = subprocess.Popen(
-        _record_cmd(cassette),
+        _record_cmd(cassette, "--ignore-ctrl-break"),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -249,15 +250,9 @@ def test_ctrl_break_finalizes_cassette(tmp_path: Path) -> None:
         for msg in initialize_sequence():
             proc.stdin.write(json.dumps(msg).encode("utf-8") + b"\n")
         proc.stdin.flush()
-        time.sleep(3.0)  # let the proxy start and capture the handshake
+        wait_for_line(proc, proc.stdout)  # the server's answer: handshake captured
         proc.send_signal(signal.CTRL_BREAK_EVENT)
-        try:
-            proc.wait(timeout=6)
-        except subprocess.TimeoutExpired:
-            pytest.skip(
-                "CTRL_BREAK_EVENT not deliverable in this environment (no console, "
-                "e.g. under `uv run`); run `python -m pytest` from a terminal"
-            )
+        proc.wait(timeout=WAIT_LIMIT)
     finally:
         if proc.poll() is None:
             proc.kill()
