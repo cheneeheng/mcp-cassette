@@ -160,7 +160,7 @@ def test_hard_kill_leaves_a_recoverable_checkpoint(tmp_path: Path) -> None:
     try:
         # Poll for a checkpoint that has caught the server's reply, not just the
         # client's opening lines — the first one can land before the server answers.
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + WAIT_LIMIT
         captured = None
         while time.monotonic() < deadline:
             if partial_file.exists():
