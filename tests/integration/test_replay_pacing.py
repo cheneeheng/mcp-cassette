@@ -3,11 +3,11 @@
 Bounds are deliberately asymmetric — a floor (the sleeps must actually happen) and a
 loose ceiling (a loaded CI runner must not flake the suite).
 
-Every floor is set to roughly *half* the expected signal. Each measurement is the
-difference between two subprocess runs, so it carries the jitter of two interpreter
-startups; on a loaded Windows or macOS runner that is easily several hundred
-milliseconds. Half the signal is still unambiguous — instant replay contributes ~0 to
-these deltas — while leaving the other half as headroom.
+Every floor is set to roughly *half* the expected signal, and is held against spans
+measured inside one run each (``_span``), because the startup of an interpreter can vary
+by more than the signal on a loaded runner. Half the signal is still unambiguous —
+instant replay contributes ~0 to these deltas — while leaving the other half as
+headroom.
 """
 
 from __future__ import annotations
@@ -119,15 +119,16 @@ def test_recorded_gaps_are_replayed(tmp_path: Path) -> None:
     # payload twice; per_method ordering hands out the two recorded exchanges.
     messages[3] = tool_call(3, "echo", {"text": "hi"})
 
-    instant = _elapsed(_serve(cassette), messages)
-    paced = _elapsed(_serve(cassette, "--pace", "recorded"), messages)
-    scaled = _elapsed(
+    instant = _span(_serve(cassette), messages)
+    paced = _span(_serve(cassette, "--pace", "recorded"), messages)
+    scaled = _span(
         _serve(cassette, "--pace", "recorded", "--pace-scale", "0.1"), messages
     )
 
-    # Three recorded gaps of 500 ms each must actually be spent (1.5 s of signal).
-    assert paced - instant >= 0.75
-    assert paced - scaled >= 0.7
+    # The span holds the last two of the three recorded gaps of 500 ms each (1 s of
+    # signal). The first one ends with the first response, where the span starts.
+    assert paced - instant >= 0.5
+    assert paced - scaled >= 0.45
     assert paced < 30.0
 
 
