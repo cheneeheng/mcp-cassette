@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A troubleshooting row for a replay in which Claude Code has no tools: it can pick the
+  newer MCP protocol in replay although the session was recorded in the older one. Setting
+  `MCP_PROTOCOL_NEGOTIATION=legacy` for the recording and every replay avoids it.
+
 ### Fixed
 
 - Collecting a second session into a cassette (`new_episodes`, `serve --new-episodes`)
