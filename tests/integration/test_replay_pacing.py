@@ -165,24 +165,23 @@ def test_delay_fault_is_additive_on_top_of_pacing(tmp_path: Path) -> None:
 
 
 def test_timeout_fault_spends_no_pacing_sleep(tmp_path: Path) -> None:
-    # The faulted call never responds, so its recorded gap is never slept — the run
-    # is strictly shorter than the same cassette paced without the fault.
-    cassette = _cassette(tmp_path / "paced.mcp.json")
+    # The faulted call never responds, so its recorded gap is never slept: the span
+    # holds one gap of 1000 ms where the same cassette without the fault holds two.
+    cassette = _cassette(tmp_path / "paced.mcp.json", gap_ms=1000)
     messages = _client_messages()
     messages[3] = tool_call(3, "echo", {"text": "hi"})
     faults = _faults_file(tmp_path, Fault.timeout("tools/call", nth=1))
 
-    start = time.monotonic()
     result = run_session(
         _serve(cassette, "--pace", "recorded", "--faults", faults),
         messages,
         expected_responses=2,
-        settle=2.0,
     )
-    elapsed = time.monotonic() - start
     assert result.response_for(2) is None
-    paced = _elapsed(_serve(cassette, "--pace", "recorded"), messages)
-    assert elapsed < paced
+    times = result.response_times
+    assert 1 in times and 3 in times, times
+    paced = _span(_serve(cassette, "--pace", "recorded"), messages)
+    assert paced - (times[3] - times[1]) >= 0.5
 
 
 def test_pace_flags_without_pace_recorded_exit_2(tmp_path: Path) -> None:
