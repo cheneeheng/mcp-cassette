@@ -245,6 +245,30 @@ def test_server_death_with_client_stdin_open_finalizes_and_exits(
     assert Cassette.load(tmp_path / "c.json").messages[0].method == "ping"
 
 
+def test_interrupt_that_kills_the_server_first_still_exits_130(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Ctrl+Break reaches the server too. When it dies before the watcher's next look,
+    # the recording was still interrupted, and did not end with the server's own code.
+    proxy = _proxy(tmp_path)
+    proxy._signal_received = True  # noqa: SLF001
+    exits: list[int] = []
+    monkeypatch.setattr(os, "_exit", exits.append)
+
+    async def run() -> None:
+        async with anyio.create_task_group() as tg:
+            await proxy._server_to_client(  # noqa: SLF001
+                _EofStream(),  # type: ignore[arg-type]
+                _NullSink(),  # type: ignore[arg-type]
+                tg.cancel_scope,
+                _FakeProcess(returncode=0xC000013A),  # type: ignore[arg-type]
+            )
+
+    anyio.run(run)
+    assert exits == [130]
+
+
 def test_server_eof_after_client_eof_unwinds_without_exiting(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

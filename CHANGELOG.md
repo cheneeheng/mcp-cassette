@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   call's answer with exit `0`, and `lint`, `check`, `diff` and `inspect --tools` could lose
   the recorded tool list. Collected messages now get unused numbers. **A cassette that was
   already collected from several sessions is not repaired: delete it and collect it again.**
+- On Windows, `record` and `serve --new-episodes` over stdio no longer hang when the server
+  crashes. They end with the server's exit code. A recording stopped with Ctrl+Break ends
+  with `130`, also when the server ends first.
 
 ## [0.5.0] - 2026-11-23
 

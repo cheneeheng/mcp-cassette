@@ -48,7 +48,9 @@ async def exit_on_server_death(
     with anyio.CancelScope(shield=True):
         code = await process.wait()
     finalize()
-    os._exit(code or 0)
+    # Windows reports a crash as an unsigned number (0xC0000005) that os._exit refuses.
+    # The same bits as a signed number come out as that code again.
+    os._exit(code - 2**32 if code > 0x7FFFFFFF else code)
 
 
 class StdioRecordingProxy:
@@ -176,7 +178,12 @@ class StdioRecordingProxy:
         if self._client_eof:
             cancel_scope.cancel()
             return
-        await exit_on_server_death(process, self._finalize)
+        await process.wait()
+        if self._signal_received:
+            # Ctrl+Break reached the server too, and it died before the watcher looked.
+            self._interrupt_shutdown(process)
+        else:
+            await exit_on_server_death(process, self._finalize)
 
     async def _forward_stderr(
         self, source: ByteReceiveStream, dest: ByteSendStream
