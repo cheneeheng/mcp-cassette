@@ -3,11 +3,11 @@
 Bounds are deliberately asymmetric — a floor (the sleeps must actually happen) and a
 loose ceiling (a loaded CI runner must not flake the suite).
 
-Every floor is set to roughly *half* the expected signal. Each measurement is the
-difference between two subprocess runs, so it carries the jitter of two interpreter
-startups; on a loaded Windows or macOS runner that is easily several hundred
-milliseconds. Half the signal is still unambiguous — instant replay contributes ~0 to
-these deltas — while leaving the other half as headroom.
+Every floor is set to roughly *half* the expected signal, and is held against spans
+measured inside one run each (``_span``), because the startup of an interpreter can vary
+by more than the signal on a loaded runner. Half the signal is still unambiguous —
+instant replay contributes ~0 to these deltas — while leaving the other half as
+headroom.
 """
 
 from __future__ import annotations
@@ -119,15 +119,16 @@ def test_recorded_gaps_are_replayed(tmp_path: Path) -> None:
     # payload twice; per_method ordering hands out the two recorded exchanges.
     messages[3] = tool_call(3, "echo", {"text": "hi"})
 
-    instant = _elapsed(_serve(cassette), messages)
-    paced = _elapsed(_serve(cassette, "--pace", "recorded"), messages)
-    scaled = _elapsed(
+    instant = _span(_serve(cassette), messages)
+    paced = _span(_serve(cassette, "--pace", "recorded"), messages)
+    scaled = _span(
         _serve(cassette, "--pace", "recorded", "--pace-scale", "0.1"), messages
     )
 
-    # Three recorded gaps of 500 ms each must actually be spent (1.5 s of signal).
-    assert paced - instant >= 0.75
-    assert paced - scaled >= 0.7
+    # The span holds the last two of the three recorded gaps of 500 ms each (1 s of
+    # signal). The first one ends with the first response, where the span starts.
+    assert paced - instant >= 0.5
+    assert paced - scaled >= 0.45
     assert paced < 30.0
 
 
@@ -164,24 +165,23 @@ def test_delay_fault_is_additive_on_top_of_pacing(tmp_path: Path) -> None:
 
 
 def test_timeout_fault_spends_no_pacing_sleep(tmp_path: Path) -> None:
-    # The faulted call never responds, so its recorded gap is never slept — the run
-    # is strictly shorter than the same cassette paced without the fault.
-    cassette = _cassette(tmp_path / "paced.mcp.json")
+    # The faulted call never responds, so its recorded gap is never slept: the span
+    # holds one gap of 1000 ms where the same cassette without the fault holds two.
+    cassette = _cassette(tmp_path / "paced.mcp.json", gap_ms=1000)
     messages = _client_messages()
     messages[3] = tool_call(3, "echo", {"text": "hi"})
     faults = _faults_file(tmp_path, Fault.timeout("tools/call", nth=1))
 
-    start = time.monotonic()
     result = run_session(
         _serve(cassette, "--pace", "recorded", "--faults", faults),
         messages,
         expected_responses=2,
-        settle=2.0,
     )
-    elapsed = time.monotonic() - start
     assert result.response_for(2) is None
-    paced = _elapsed(_serve(cassette, "--pace", "recorded"), messages)
-    assert elapsed < paced
+    times = result.response_times
+    assert 1 in times and 3 in times, times
+    paced = _span(_serve(cassette, "--pace", "recorded"), messages)
+    assert paced - (times[3] - times[1]) >= 0.5
 
 
 def test_pace_flags_without_pace_recorded_exit_2(tmp_path: Path) -> None:
