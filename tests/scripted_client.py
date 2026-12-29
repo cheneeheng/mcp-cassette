@@ -23,8 +23,9 @@ REFERENCE_SERVER = str(Path(__file__).parent / "reference_server" / "server.py")
 
 PROTOCOL_VERSION = "2024-11-05"
 
-# Seconds a test waits for one event of a subprocess before it fails. Four times the
-# longest wait measured, 14.5 s to a recording's first answer on a machine at full load.
+# Seconds a test waits for one event of a subprocess, or for a whole ``run_session``,
+# before it gives up. A recording's first answer took 14.5 s on a machine at full load,
+# and 3 of 140 runs of one replay test got no answer within 30 s.
 WAIT_LIMIT = 60.0
 
 
@@ -116,7 +117,7 @@ def run_session(
     cmd: list[str],
     messages: list[dict[str, Any]],
     *,
-    timeout: float = 30.0,
+    timeout: float = WAIT_LIMIT,
     expected_responses: int | None = None,
     settle: float = 5.0,
     env: dict[str, str] | None = None,
