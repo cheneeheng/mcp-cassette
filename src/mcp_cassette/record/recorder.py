@@ -8,6 +8,7 @@ time to a deep copy (traffic in flight is never touched).
 
 from __future__ import annotations
 
+import itertools
 import json
 import time
 import warnings
@@ -163,6 +164,52 @@ class SessionRecorder:
             redaction=self._redactor.manifest() if self._stamp_manifest else None,
             messages=list(self._messages),
         )
+
+    def append_to(self, cassette: Cassette) -> Cassette:
+        """Return ``cassette`` with the buffered session added at its end.
+
+        Every client numbers its requests from the start, so two sessions share
+        numbers, while every reader of a cassette finds an answer by its number. The
+        added messages therefore get numbers the cassette does not use yet, on the
+        message and in its payload (replay sends a server request as recorded).
+
+        Args:
+            cassette: The recording this session is collected into; not changed.
+        """
+        merged = list(cassette.messages)
+        used = [m.msg_id for m in merged if isinstance(m.msg_id, int)]
+        fresh = itertools.count(max(used, default=0) + 1)
+        numbers: dict[tuple[Sender, int | None, str | int], int] = {}
+
+        def renumbered(asker: Sender, exchange: int | None, old: str | int) -> int:
+            # Client and server number their requests independently. The HTTP exchange
+            # keeps two agents of one collecting server apart.
+            key = (asker, exchange, old)
+            if key not in numbers:
+                numbers[key] = next(fresh)
+            return numbers[key]
+
+        for msg in self._messages:
+            update: dict[str, Any] = {"seq": len(merged)}
+            payload = msg.payload
+            if msg.msg_id is not None and isinstance(payload, dict):
+                asker: Sender = msg.sender
+                if msg.kind == "response":
+                    asker = "server" if msg.sender == "client" else "client"
+                new_id = renumbered(asker, msg.exchange, msg.msg_id)
+                update |= {"msg_id": new_id, "payload": {**payload, "id": new_id}}
+            elif msg.method == "notifications/cancelled" and isinstance(payload, dict):
+                params = payload.get("params")
+                if isinstance(params, dict) and isinstance(
+                    params.get("requestId"), str | int
+                ):
+                    new_id = renumbered(msg.sender, msg.exchange, params["requestId"])
+                    update["payload"] = {
+                        **payload,
+                        "params": {**params, "requestId": new_id},
+                    }
+            merged.append(msg.model_copy(update=update))
+        return cassette.model_copy(update={"messages": merged})
 
     @property
     def message_count(self) -> int:

@@ -178,16 +178,10 @@ class NewEpisodesProxy:
             prev = note
 
     def _finalize(self) -> None:
-        appended = self._recorder.build().messages
-        merged: list[Message] = list(self.cassette.messages)
-        next_seq = len(merged)
-        for msg in appended:
-            merged.append(msg.model_copy(update={"seq": next_seq}))
-            next_seq += 1
-        result = self.cassette.model_copy(update={"messages": merged})
+        result = self._recorder.append_to(self.cassette)
         result.save(self.cassette_path)
         if self.report_path is not None:
-            write_report(self.report_path, {"messages": len(merged)})
+            write_report(self.report_path, {"messages": len(result.messages)})
         if self.claim is not None:
             self.claim.release()
 

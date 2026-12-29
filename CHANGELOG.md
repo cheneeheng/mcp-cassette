@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Collecting a second session into a cassette (`new_episodes`, `serve --new-episodes`)
+  mixed up answers, over stdio and Streamable HTTP. Every client numbers its requests from
+  the start, and both sessions kept their numbers, so a recorded call could replay another
+  call's answer with exit `0`, and `lint`, `check`, `diff` and `inspect --tools` could lose
+  the recorded tool list. Collected messages now get unused numbers. **A cassette that was
+  already collected from several sessions is not repaired: delete it and collect it again.**
+
 ## [0.5.0] - 2026-11-23
 
 Stage 1, the core loop for stdio servers: an upgrade tripwire, a divergence report on the

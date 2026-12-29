@@ -227,15 +227,10 @@ class HttpReplayServer:
         self._finalized = True
         self._print_summaries()
         if self._new_recorder is not None and self._cassette_path is not None:
-            merged: list[Message] = list(self.cassette.messages)
-            next_seq = len(merged)
-            for msg in self._new_recorder.build().messages:
-                merged.append(msg.model_copy(update={"seq": next_seq}))
-                next_seq += 1
-            result = self.cassette.model_copy(update={"messages": merged})
+            result = self._new_recorder.append_to(self.cassette)
             result.save(self._cassette_path)
             if self.report_path is not None:
-                write_report(self.report_path, {"messages": len(merged)})
+                write_report(self.report_path, {"messages": len(result.messages)})
             return
         if self.report_path is not None:
             write_report(self.report_path, {"misses": self._matcher.misses})
