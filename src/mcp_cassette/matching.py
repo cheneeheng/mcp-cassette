@@ -29,6 +29,8 @@ from .matchers import (
     MatchRequest,
     RecordedCall,
     answers_text,
+    call_text,
+    digest,
     exact,
     load_matcher,
 )
@@ -175,11 +177,11 @@ class Matcher:
             # The request may hold a live secret, and this line is shown on every run.
             shown = apply_redactions(request_obj, default_redaction_rules())[0]
             assert isinstance(shown, dict)
-            self._note_answer(_match_request(shown), "built")
+            self._matcher_answers.append(f"{call_text(_match_request(shown))} (built)")
             return _built_exchange(request_obj, reply.built)
         if reply.call is None:
             self._reason = reply.reason or None
-            miss = f"{request.method} params={_digest(request_obj.get('params'))}"
+            miss = f"{request.method} params={digest(request_obj.get('params'))}"
             self._misses.append(f"{miss}: {reply.reason}" if reply.reason else miss)
             return None
         # By identity: a hand-edited cassette may hold one seq twice.
@@ -187,13 +189,9 @@ class Matcher:
         self._calls[place] = replace(reply.call, used=True)
         answer = self._answers[place]
         if reply.call.key != request.key and answer.response is not None:
-            self._note_answer(reply.call, f"recorded message {reply.call.seq}")
+            source = f"recorded message {reply.call.seq}"
+            self._matcher_answers.append(f"{call_text(reply.call)} ({source})")
         return answer
-
-    def _note_answer(self, call: MatchRequest, source: str) -> None:
-        asked = call.params if call.tool is None else call.arguments
-        text = f"{call.tool or call.method} {_digest(asked)} ({source})"
-        self._matcher_answers.append(text)
 
     def record_miss(self, summary: str) -> None:
         """Record an externally-detected miss summary."""
@@ -267,11 +265,6 @@ class Matcher:
         if exchanges and pending_notifications:
             exchanges[-1].notifications.extend(pending_notifications)
         return exchanges
-
-
-def _digest(params: Any) -> str:
-    text = json.dumps(params, sort_keys=True, separators=(",", ":"))
-    return text if len(text) <= 120 else text[:117] + "..."
 
 
 def _built_exchange(request_obj: dict[str, Any], result: dict[str, Any]) -> Exchange:

@@ -12,6 +12,7 @@ This module imports nothing from :mod:`.matching` or :mod:`.replay`, which build
 from __future__ import annotations
 
 import copy
+import difflib
 import json
 import re
 import sys
@@ -21,7 +22,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, Literal
 
 
 class MatcherError(ValueError):
@@ -102,6 +103,18 @@ def exact(
 ) -> RecordedCall | None:
     """The matcher used when none is named: the first unused call with an equal key."""
     return next((c for c in recorded if not c.used and c.key == request.key), None)
+
+
+def digest(value: Any) -> str:
+    """``value`` as JSON on one line, cut after 120 characters."""
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"))
+    return text if len(text) <= 120 else text[:117] + "..."
+
+
+def call_text(call: MatchRequest) -> str:
+    """A call on one line: its tool and arguments, or its method and params."""
+    asked = call.params if call.tool is None else call.arguments
+    return f"{call.tool or call.method} {digest(asked)}"
 
 
 def answers_text(matcher: str | Path | None, answers: Sequence[str]) -> str:
@@ -220,6 +233,65 @@ class LoadedMatcher:
 
     def _failed(self, what: str) -> MatchReply:
         return MatchReply(reason=f"{self.name} {what}", failed=True)
+
+
+@dataclass(frozen=True)
+class MatcherCheck:
+    """What a matcher answered to one recorded call that was hidden from it.
+
+    Attributes:
+        call: The hidden call.
+        verdict: ``same`` as the recorded answer, ``differs``, ``no answer``, or
+            ``failed`` when the matcher raised or returned something else.
+        reason: The matcher's reason for ``no answer`` and ``failed``.
+        diff: The recorded answer against the given one, for ``differs``.
+    """
+
+    call: RecordedCall
+    verdict: Literal["same", "differs", "no answer", "failed"]
+    reason: str = ""
+    diff: str = ""
+
+
+def check_matcher(
+    recorded: Sequence[RecordedCall], matcher: LoadedMatcher
+) -> list[MatcherCheck]:
+    """Compare what a matcher builds with what the server answered, without the server.
+
+    Each tool call that ``UNDERSTANDS`` covers is hidden in turn, with its repeats, and
+    asked again. It finds a wrong guess about how an answer is made. It cannot find a
+    matcher that answers where it should give none.
+
+    Args:
+        recorded: The recorded calls, none of them used.
+        matcher: The matcher to check.
+    """
+    checks = []
+    for call in recorded:
+        if call.tool is None or call.result is None or matcher.gap(call):
+            continue
+        others = [other for other in recorded if other.key != call.key]
+        reply = matcher.ask(MatchRequest(call.method, call.params), others)
+        if reply.call is None and reply.built is None:
+            verdict: Literal["failed", "no answer"] = (
+                "failed" if reply.failed else "no answer"
+            )
+            checks.append(MatcherCheck(call, verdict, reason=reply.reason))
+            continue
+        given = reply.built if reply.call is None else reply.call.result
+        old, new = _result_lines(call.result), _result_lines(given)
+        diff = difflib.unified_diff(old, new, "recorded", "matcher", lineterm="")
+        text = "\n".join(diff)
+        checks.append(MatcherCheck(call, "differs" if text else "same", diff=text))
+    return checks
+
+
+def _result_lines(result: dict[str, Any] | None) -> list[str]:
+    if result is not None:
+        result = {name: value for name, value in result.items() if name != "_meta"}
+    text = json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False)
+    # A file's content is one long text, so its line breaks are shown as such.
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\n", "\\1\n", text).split("\n")
 
 
 def load_matcher(path: str | Path) -> LoadedMatcher:

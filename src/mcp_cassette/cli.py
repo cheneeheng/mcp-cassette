@@ -1,5 +1,5 @@
-"""Command-line interface: ``record``, ``serve``, ``check``, ``inspect``, ``diff``,
-``lint``.
+"""Command-line interface: ``record``, ``serve``, ``check``, ``check-matcher``,
+``inspect``, ``diff``, ``lint``.
 
 A near-zero-dependency argparse tree. The full subcommand and flag surface is registered
 so ``--help`` shows the intended interface; every subcommand is a real implementation at
@@ -40,7 +40,7 @@ from .lint import (
     run_with_notes,
 )
 from .lint.engine import latest_tools
-from .matchers import MatcherError, load_matcher
+from .matchers import MatcherError, call_text, check_matcher, load_matcher
 from .matching import Matcher
 from .record.checkpoint import DEFAULT_CHECKPOINT_INTERVAL
 from .record.proxy import StdioRecordingProxy
@@ -340,6 +340,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     chk.epilog = "Pass the server command after a -- separator: -- CMD [ARGS...]."
 
+    chm = sub.add_parser(
+        "check-matcher",
+        help="Try your matcher on a cassette, without the server (exit 5 on a wrong "
+        "answer).",
+        description=(
+            "Hide each recorded tool call that the matcher covers, ask the matcher for "
+            "it, and compare its answer with the recorded one. Exit 0 without a "
+            "difference, 5 with one, 2 when a file cannot be used or the matcher "
+            "fails. It cannot find a matcher that answers where it should give none."
+        ),
+    )
+    chm.add_argument("cassette", help="The recording the matcher is for.")
+    chm.add_argument(
+        "--matcher", metavar="FILE", required=True, help="Your matcher file."
+    )
+
     dif = sub.add_parser(
         "diff",
         help="Structurally compare two cassettes (exit 5 when they differ).",
@@ -504,6 +520,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_inspect(args)
     if args.command == "check":
         return _cmd_check(args)
+    if args.command == "check-matcher":
+        return _cmd_check_matcher(args)
     if args.command == "diff":
         return _cmd_diff(args)
     if args.command == "lint":
@@ -1106,6 +1124,44 @@ def _cmd_check(args: argparse.Namespace) -> int:
         tools_only=True,
     )
     return 5
+
+
+def _cmd_check_matcher(args: argparse.Namespace) -> int:
+    try:
+        calls = Matcher(Cassette.load(args.cassette)).recorded_calls()
+        with _prints_to_stderr():
+            matcher = load_matcher(args.matcher)
+            checks = check_matcher(calls, matcher)
+    except _LOAD_ERRORS as exc:  # MatcherError is a ValueError
+        sys.stderr.write(f"mcp-cassette check-matcher: {exc}\n")
+        return 2
+    for check in checks:
+        print(f"{check.verdict:<9}  message {check.call.seq}  {call_text(check.call)}")
+        for line in (check.reason or check.diff).splitlines():
+            print(f"    {line}")
+    tools = [call for call in calls if call.tool is not None]
+    count = Counter(check.verdict for check in checks)
+    print(
+        f"{len(tools)} tool calls, {len(checks)} covered: {count['same']} same, "
+        f"{count['differs']} differ, {count['no answer']} no answer, "
+        f"{count['failed']} failed"
+    )
+    gaps = [(call, gap) for call in tools if (gap := matcher.gap(call))]
+    if gaps:
+        names = {f"{c.tool}" if gap == "it" else f"{c.tool} ({gap})" for c, gap in gaps}
+        print(f"{len(gaps)} not covered: {', '.join(sorted(names))}")
+    unknown = [c.tool or "" for c in tools if c.result is None and not matcher.gap(c)]
+    if unknown:
+        names = set(unknown)
+        print(f"{len(unknown)} without a recorded result: {', '.join(sorted(names))}")
+    if not count["same"] + count["differs"] + count["failed"]:
+        print(
+            "Nothing could be compared. Collect more runs into the recording "
+            "(mode new_episodes), so that some calls overlap."
+        )
+    if count["failed"]:
+        return 2
+    return 5 if count["differs"] else 0
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:
