@@ -50,6 +50,32 @@ def test_agent(mcp_cassette):
     pytester.runpytest_inprocess().assert_outcomes(passed=1)
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_output_names_the_matchers_answers(
+    pytester: pytest.Pytester, fails: bool
+) -> None:
+    either_way = (TESTS / "matchers" / "add_either_way.py").read_text("utf-8")
+    pytester.makepyfile(
+        add_either_way=either_way,
+        test_agent=SESSION
+        + f"""
+@pytest.mark.mcp_cassette(matcher="add_either_way.py", cassette="c.mcp.json")
+def test_agent(mcp_cassette):
+    replaying = mcp_cassette.cassette_path.exists()
+    numbers = {{"a": 3, "b": 2}} if replaying else {{"a": 2, "b": 3}}
+    [answer] = ask(mcp_cassette, ("add", numbers))
+    assert answer["result"]["structuredContent"]["result"] == 5
+    assert not (replaying and {fails})
+""",
+    )
+    pytester.runpytest_inprocess().assert_outcomes(passed=1)
+    result = pytester.runpytest_inprocess("-rP")
+    result.assert_outcomes(passed=not fails, failed=fails)
+    result.stdout.fnmatch_lines(
+        ['*1 answer by add_either_way.py: add {"a":3,"b":2} (built)']
+    )
+
+
 @pytest.mark.parametrize("recorded", [False, True])
 def test_a_broken_file_fails_the_setup_in_every_mode(
     pytester: pytest.Pytester, recorded: bool

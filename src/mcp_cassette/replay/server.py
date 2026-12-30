@@ -174,12 +174,14 @@ class ReplayServer:
         if self._disconnect_requested:
             await stdout.aclose()
             self._write_report()
+            self._matcher.print_matcher_answers()
             return 0
         if stopped:
             await stdout.aclose()
         self._report_unused_faults()
         self._write_report()
         self._print_pending_server_requests()
+        self._matcher.print_matcher_answers()
         if self._matcher.misses:
             self._print_miss_summary()
             return 3
@@ -190,7 +192,11 @@ class ReplayServer:
             divergence = self._divergence.model_dump() if self._divergence else None
             write_report(
                 self.report_path,
-                {"misses": self._matcher.misses, "divergence": divergence},
+                {
+                    "misses": self._matcher.misses,
+                    "divergence": divergence,
+                    "matcher_answers": self._matcher.matcher_answers,
+                },
             )
 
     async def _handle_line(self, line: bytes, out: ByteSendStream) -> None:

@@ -10,15 +10,17 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Any
 
+import anyio
 import pytest
 
 from mcp_cassette import MatchConfig, MatcherError, exact
-from mcp_cassette.cassette import Cassette, Message
+from mcp_cassette.cassette import Cassette, Fault, FaultOverlay, Message, PaceConfig
 from mcp_cassette.cli import main
-from mcp_cassette.matchers import load_matcher
+from mcp_cassette.matchers import answers_text, load_matcher
 from mcp_cassette.matching import Exchange, Matcher
 from mcp_cassette.record.recorder import SessionRecorder
 from mcp_cassette.redaction import build_redactor, replay_transform
+from mcp_cassette.replay.server import ReplayServer
 
 MATCHERS = Path(__file__).parents[1] / "matchers"
 
@@ -295,6 +297,151 @@ def test_a_matcher_cannot_change_the_recording(write: Any) -> None:
     matcher = Matcher(cassette(("a", {"x": 1}, {"n": 1})), MatchConfig(matcher=path))
     for _ in range(2):
         assert result_of(ask(matcher, "a", {"x": 1})) == {"n": 1}
+
+
+# --- built answers -------------------------------------------------------------------
+
+BUILD = """
+UNDERSTANDS = {"a": {"x", "api_token"}}
+
+def match(request, recorded):
+    return {"built": request.arguments.get("x")}
+"""
+
+
+def test_a_dict_is_the_answer_and_uses_no_recorded_call_up(write: Any) -> None:
+    matcher = Matcher(cassette(("a", {"x": 1}, {})), MatchConfig(matcher=write(BUILD)))
+    exchange = ask(matcher, "a", {"x": 2})
+    assert result_of(exchange) == {"built": 2}
+    assert exchange.notifications == []
+    assert [call.used for call in matcher.recorded_calls()] == [False]
+    assert matcher.misses == []
+
+
+def test_a_built_answer_needs_the_request_to_be_covered(write: Any) -> None:
+    matcher = Matcher(cassette(), MatchConfig(matcher=write(BUILD)))
+    assert ask(matcher, "a", {"x": 2, "limit": 3}) is None
+    assert "does not list its argument limit" in matcher.misses[0]
+    assert matcher.matcher_answers == []
+
+
+@pytest.mark.parametrize("value", ["{1}", "float('nan')", "print"])
+def test_a_dict_that_is_not_json_is_a_miss(value: str, write: Any) -> None:
+    path = write(
+        f"""
+        UNDERSTANDS = {{"a": set()}}
+
+        def match(request, recorded):
+            return {{"x": {value}}}
+        """
+    )
+    matcher = Matcher(cassette(), MatchConfig(matcher=path))
+    assert ask(matcher, "a") is None
+    assert "mine.py returned a dict that is not JSON: " in matcher.misses[0]
+
+
+def test_while_collecting_a_built_answer_is_a_miss(write: Any) -> None:
+    matcher = Matcher(cassette(), MatchConfig(matcher=write(BUILD)))
+    request = {"method": "tools/call", "params": {"name": "a", "arguments": {"x": 2}}}
+    assert matcher.find(request, build=False) is None
+    assert matcher.matcher_answers == []
+
+
+def served(server: ReplayServer, arguments: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the server writes for one call of tool ``a``."""
+    lines: list[dict[str, Any]] = []
+
+    class Out:
+        async def send(self, data: bytes) -> None:
+            lines.append(json.loads(data))
+
+    params = {"name": "a", "arguments": arguments}
+    request = {"id": 9, "method": "tools/call", "params": params}
+    anyio.run(server._handle_line, json.dumps(request).encode(), Out())
+    return lines
+
+
+def test_a_built_answer_starts_no_server_request_and_waits_for_none(
+    write: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording = cassette(("a", {"x": 1}, {"n": 1}))
+    sampling = {"jsonrpc": "2.0", "id": "s", "method": "sampling/createMessage"}
+    call, answer = recording.messages[2:]
+    asked = Message(
+        seq=3, t_offset_ms=9000, sender="server", kind="request",
+        method="sampling/createMessage", msg_id="s", payload=sampling,
+    )  # fmt: skip
+    replied = Message(
+        seq=4, t_offset_ms=18000, sender="client", kind="response",
+        msg_id="s", payload={"jsonrpc": "2.0", "id": "s", "result": {}},
+    )  # fmt: skip
+    late = answer.model_copy(update={"seq": 5, "t_offset_ms": 27000})
+    recording.messages[2:] = [call, asked, replied, late]
+    server = ReplayServer(
+        recording,
+        MatchConfig(matcher=write(BUILD)),
+        pace=PaceConfig(mode="recorded"),
+    )
+
+    async def no_sleep(seconds: float) -> None:
+        raise AssertionError(f"slept {seconds} s for a built answer")
+
+    monkeypatch.setattr("mcp_cassette.replay.pacing.anyio.sleep", no_sleep)
+    assert served(server, {"x": 2}) == [
+        {"jsonrpc": "2.0", "id": 9, "result": {"built": 2}}
+    ]
+
+
+def test_a_fault_hits_a_built_answer_too(write: Any) -> None:
+    server = ReplayServer(
+        cassette(),
+        MatchConfig(matcher=write(BUILD)),
+        FaultOverlay(faults=[Fault.error("tools/call", message="down")]),
+    )
+    [line] = served(server, {"x": 2})
+    assert line["error"]["message"] == "down"
+
+
+def test_the_line_of_a_built_answer_hides_a_secret(write: Any, tmp_path: Path) -> None:
+    report = tmp_path / "report.json"
+    server = ReplayServer(
+        cassette(), MatchConfig(matcher=write(BUILD)), report_path=str(report)
+    )
+    served(server, {"x": 2, "api_token": "live-1"})
+    server._write_report()
+    assert "live-1" not in report.read_text("utf-8")
+    assert json.loads(report.read_text("utf-8"))["matcher_answers"] == [
+        'a {"api_token":"REDACTED","x":2} (built)'
+    ]
+
+
+def test_the_line_of_a_recorded_answer_shows_the_recorded_arguments(
+    write: Any,
+) -> None:
+    path = write("UNDERSTANDS = {'a': {'pin'}}" + FIRST)
+    recording = cassette(("a", {"pin": "REDACTED"}, {"n": 1}))  # by --redact "pin"
+    matcher = Matcher(recording, MatchConfig(matcher=path))
+    assert result_of(ask(matcher, "a", {"pin": "1234"})) == {"n": 1}
+    assert matcher.matcher_answers == ['a {"pin":"REDACTED"} (recorded message 2)']
+
+
+def test_the_first_miss_carries_the_reason_into_the_comparison(write: Any) -> None:
+    path = write("def match(request, recorded):\n    return 'ticket-90 is new'\n")
+    matcher = Matcher(cassette(("a", {}, {})), MatchConfig(matcher=path))
+    request = {"method": "tools/call", "params": {"name": "a", "arguments": {}}}
+    assert matcher.find(request) is None
+    divergence = matcher.divergence(request, step=2)
+    assert divergence.note == "ticket-90 is new"
+    assert divergence.render().endswith("\nticket-90 is new")
+
+
+def test_several_answers_are_listed_one_per_line() -> None:
+    assert answers_text("tests/files.py", ["a {} (built)"]) == (
+        "1 answer by files.py: a {} (built)"
+    )
+    assert answers_text("files.py", ["a {} (built)", "b {} (built)"]) == (
+        "2 answers by files.py:\n  - a {} (built)\n  - b {} (built)"
+    )
 
 
 # --- redaction -----------------------------------------------------------------------

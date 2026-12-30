@@ -140,7 +140,7 @@ class NewEpisodesProxy:
             obj = _decode(line)
             if obj is not None and _is_replayable_request(obj):
                 exchange = self._matcher.find(
-                    self._transform(obj) if self._transform else obj
+                    self._transform(obj) if self._transform else obj, build=False
                 )
                 if exchange is not None and exchange.response is not None:
                     await self._replay(obj, exchange, client_out)
@@ -188,8 +188,13 @@ class NewEpisodesProxy:
     def _finalize(self) -> None:
         result = self._recorder.append_to(self.cassette)
         result.save(self.cassette_path)
+        self._matcher.print_matcher_answers()
         if self.report_path is not None:
-            write_report(self.report_path, {"messages": len(result.messages)})
+            report = {
+                "messages": len(result.messages),
+                "matcher_answers": self._matcher.matcher_answers,
+            }
+            write_report(self.report_path, report)
         if self.claim is not None:
             self.claim.release()
 

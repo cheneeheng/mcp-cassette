@@ -11,13 +11,27 @@ from __future__ import annotations
 
 import difflib
 import json
+import sys
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from .cassette import Cassette, MatchConfig, Message
-from .matchers import MatchReply, MatchRequest, RecordedCall, exact, load_matcher
+from .cassette import (
+    Cassette,
+    MatchConfig,
+    Message,
+    apply_redactions,
+    default_redaction_rules,
+)
+from .matchers import (
+    MatchReply,
+    MatchRequest,
+    RecordedCall,
+    answers_text,
+    exact,
+    load_matcher,
+)
 
 
 class Divergence(BaseModel):
@@ -36,6 +50,7 @@ class Divergence(BaseModel):
             when the recording has no calls left.
         reason: ``no-match``, or ``no-response`` when the call matched a recorded
             one that has no recorded response.
+        note: The matcher's own reason for the miss, when it gave one.
     """
 
     step: int
@@ -43,6 +58,7 @@ class Divergence(BaseModel):
     new_call: Any
     recorded_call: Any = None
     reason: Literal["no-match", "no-response"] = "no-match"
+    note: str | None = None
 
     def render(self) -> str:
         """The human-readable block, a unified diff of recorded against new."""
@@ -53,14 +69,17 @@ class Divergence(BaseModel):
                 "(the recording was cut short)"
             )
         new_lines = _pretty(self.new_call)
+        note = f"\n{self.note}" if self.note else ""
         if self.recorded_call is None:
             body = "\n".join(f"  {line}" for line in new_lines)
-            return f"{head}: the recording has no calls left; the new call:\n{body}"
+            return (
+                f"{head}: the recording has no calls left; the new call:\n{body}{note}"
+            )
         # A line diff stands in for two columns: terminals and CI logs wrap columns.
         diff = difflib.unified_diff(
             _pretty(self.recorded_call), new_lines, "recorded", "new", lineterm=""
         )
-        return f"{head}: no recorded call matches\n" + "\n".join(diff)
+        return f"{head}: no recorded call matches\n" + "\n".join(diff) + note
 
 
 def _pretty(params: Any) -> list[str]:
@@ -104,6 +123,8 @@ class Matcher:
         self._answers = [ex for ex in self._exchanges if not _is_initialize(ex)]
         self._calls = [_recorded_call(ex) for ex in self._answers]
         self._misses: list[str] = []
+        self._matcher_answers: list[str] = []
+        self._reason: str | None = None
 
     @property
     def leading_notifications(self) -> list[Message]:
@@ -119,29 +140,60 @@ class Matcher:
         """The recorded calls as a matcher gets them, in recorded order."""
         return list(self._calls)
 
-    def find(self, request_obj: dict[str, Any]) -> Exchange | None:
-        """Find the recorded exchange for an incoming client request.
+    @property
+    def matcher_answers(self) -> list[str]:
+        """Every answer given so far that was not an exact match, one line each."""
+        return list(self._matcher_answers)
+
+    def print_matcher_answers(self) -> None:
+        """Name them on stderr, once, when the run ends."""
+        if self._matcher_answers:
+            text = answers_text(self.config.matcher, self._matcher_answers)
+            print(f"mcp-cassette: {text}", file=sys.stderr, flush=True)
+
+    def find(
+        self, request_obj: dict[str, Any], *, build: bool = True
+    ) -> Exchange | None:
+        """Find the exchange that answers an incoming client request.
 
         Args:
             request_obj: The decoded incoming JSON-RPC request object.
+            build: Whether an answer the matcher built counts. While collecting it is
+                a miss, because the real server is there to give the true answer.
 
         Returns:
-            The matching :class:`Exchange`, or ``None`` if nothing matches (the miss is
-            recorded).
+            The :class:`Exchange`, or ``None`` if nothing answers (the miss is
+            recorded). The messages of a built answer have ``seq=-1``, which no recorded
+            message has, so nothing recorded is attached to it or held back by it.
         """
         request = _match_request(request_obj)
         if self._matcher is None:
             reply = MatchReply(call=exact(request, self._calls))
         else:
             reply = self._matcher.ask(request, self._calls)
+        if reply.built is not None and build:
+            # The request may hold a live secret, and this line is shown on every run.
+            shown = apply_redactions(request_obj, default_redaction_rules())[0]
+            assert isinstance(shown, dict)
+            self._note_answer(_match_request(shown), "built")
+            return _built_exchange(request_obj, reply.built)
         if reply.call is None:
-            miss = f"{request.method} params={self._params_digest(request_obj)}"
+            self._reason = reply.reason or None
+            miss = f"{request.method} params={_digest(request_obj.get('params'))}"
             self._misses.append(f"{miss}: {reply.reason}" if reply.reason else miss)
             return None
         # By identity: a hand-edited cassette may hold one seq twice.
         place = next(i for i, call in enumerate(self._calls) if call is reply.call)
         self._calls[place] = replace(reply.call, used=True)
-        return self._answers[place]
+        answer = self._answers[place]
+        if reply.call.key != request.key and answer.response is not None:
+            self._note_answer(reply.call, f"recorded message {reply.call.seq}")
+        return answer
+
+    def _note_answer(self, call: MatchRequest, source: str) -> None:
+        asked = call.params if call.tool is None else call.arguments
+        text = f"{call.tool or call.method} {_digest(asked)} ({source})"
+        self._matcher_answers.append(text)
 
     def record_miss(self, summary: str) -> None:
         """Record an externally-detected miss summary."""
@@ -179,6 +231,7 @@ class Matcher:
             new_call=request.params,
             recorded_call=recorded,
             reason="no-match" if matched is None else "no-response",
+            note=self._reason if matched is None else None,
         )
 
     def _expected(self, method: str) -> RecordedCall | None:
@@ -215,11 +268,29 @@ class Matcher:
             exchanges[-1].notifications.extend(pending_notifications)
         return exchanges
 
-    @staticmethod
-    def _params_digest(obj: dict[str, Any]) -> str:
-        params = obj.get("params")
-        text = json.dumps(params, sort_keys=True, separators=(",", ":"))
-        return text if len(text) <= 120 else text[:117] + "..."
+
+def _digest(params: Any) -> str:
+    text = json.dumps(params, sort_keys=True, separators=(",", ":"))
+    return text if len(text) <= 120 else text[:117] + "..."
+
+
+def _built_exchange(request_obj: dict[str, Any], result: dict[str, Any]) -> Exchange:
+    request = Message(
+        seq=-1,
+        t_offset_ms=0,
+        sender="client",
+        kind="request",
+        method=request_obj.get("method"),
+        payload=request_obj,
+    )
+    response = Message(
+        seq=-1,
+        t_offset_ms=0,
+        sender="server",
+        kind="response",
+        payload={"jsonrpc": "2.0", "result": result},
+    )
+    return Exchange(request=request, response=response)
 
 
 def _payload_obj(message: Message) -> dict[str, Any]:

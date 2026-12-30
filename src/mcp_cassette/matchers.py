@@ -82,15 +82,17 @@ class RecordedCall(MatchRequest):
 
 @dataclass(frozen=True)
 class MatchReply:
-    """What asking a matcher came to: a recorded call, or a miss with its reason.
+    """What asking a matcher came to: an answer, or a miss with its reason.
 
     Attributes:
         call: The recorded call whose answer is given.
+        built: The ``result`` object the matcher put together. Never beside ``call``.
         reason: Why there is no answer; empty when the matcher gave no reason.
         failed: Whether the matcher raised an error or returned something else.
     """
 
     call: RecordedCall | None = None
+    built: dict[str, Any] | None = None
     reason: str = ""
     failed: bool = False
 
@@ -100,6 +102,21 @@ def exact(
 ) -> RecordedCall | None:
     """The matcher used when none is named: the first unused call with an equal key."""
     return next((c for c in recorded if not c.used and c.key == request.key), None)
+
+
+def answers_text(matcher: str | Path | None, answers: Sequence[str]) -> str:
+    """The text that names every answer which was not an exact match, for a run's end.
+
+    Args:
+        matcher: The matcher file that gave them.
+        answers: One line each, at least one.
+    """
+    if len(answers) == 1:
+        listed = f" {answers[0]}"
+    else:
+        listed = "".join(f"\n  - {answer}" for answer in answers)
+    count = f"{len(answers)} answer{'s' * (len(answers) > 1)}"
+    return f"{count} by {Path(matcher or '').name}:{listed}"
 
 
 @dataclass(frozen=True)
@@ -141,6 +158,8 @@ class LoadedMatcher:
             return MatchReply()
         if isinstance(answer, str):
             return MatchReply(reason=answer)
+        if isinstance(answer, dict):
+            return self._built(request, answer)
         for call, copied in zip(recorded, shown, strict=True):
             if copied is answer:
                 return self._recorded(request, call)
@@ -174,17 +193,29 @@ class LoadedMatcher:
         missing = [name for name in fields if name not in listed]
         return f"its argument {', '.join(missing)}" if missing else None
 
+    def _built(self, request: MatchRequest, answer: dict[str, Any]) -> MatchReply:
+        if gap := self.gap(request):
+            return self._not_listed(request, "", gap)
+        try:
+            text = json.dumps(answer, allow_nan=False)
+        except (TypeError, ValueError, RecursionError) as exc:
+            return self._failed(f"returned a dict that is not JSON: {exc}")
+        return MatchReply(built=json.loads(text))
+
     def _recorded(self, request: MatchRequest, call: RecordedCall) -> MatchReply:
-        if call.key == request.key:
-            return MatchReply(call=call)
+        if call.key != request.key:
+            if gap := self.gap(request):
+                return self._not_listed(request, "", gap)
+            if gap := self.gap(call):
+                source = f" with recorded message {call.seq}"
+                return self._not_listed(request, source, gap)
+        return MatchReply(call=call)
+
+    def _not_listed(self, request: MatchRequest, source: str, gap: str) -> MatchReply:
         asked = request.tool or request.method
-        gap = self.gap(request)
-        if gap is None and (gap := self.gap(call)) is not None:
-            asked += f" with recorded message {call.seq}"
-        if gap is None:
-            return MatchReply(call=call)
         return MatchReply(
-            reason=f"{self.name} answered {asked}, but UNDERSTANDS does not list {gap}"
+            reason=f"{self.name} answered {asked}{source}, "
+            f"but UNDERSTANDS does not list {gap}"
         )
 
     def _failed(self, what: str) -> MatchReply:
@@ -208,7 +239,8 @@ def load_matcher(path: str | Path) -> LoadedMatcher:
     module.__file__ = str(file)
     sys.modules[module.__name__] = module
     try:
-        exec(compile(file.read_bytes(), str(file), "exec"), module.__dict__)
+        code = compile(file.read_bytes(), str(file), "exec", dont_inherit=True)
+        exec(code, module.__dict__)
     except OSError as exc:
         raise MatcherError(f"matcher {file} cannot be read: {exc}") from exc
     except (Exception, SystemExit) as exc:

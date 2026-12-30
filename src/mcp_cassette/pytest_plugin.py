@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .cassette import REMOVED_SETTINGS, MatchConfig, PaceConfig, removed_setting
+from .matchers import answers_text
+from .report import read_report
 from .session import (
     CassetteError,
     CassetteSession,
@@ -174,10 +176,14 @@ if pytest is not None:  # pragma: no branch — pytest is always present in the 
             node_id=request.node.nodeid,
         )
         yield session
-        if request.node.stash.get(_FAILED, False):
-            # The test already failed on its own terms; a teardown ERROR on top of
-            # the FAILED only buries it. Matches use_cassette, which skips the
-            # report checks when its block raised.
-            session.close()
-        else:
+        session.close()
+        # An agent rarely shows the stderr of its MCP server, so the names of the
+        # answers a matcher gave come from the report. A failed test needs them most.
+        answers = (read_report(str(report_path)) or {}).get("matcher_answers")
+        if answers:
+            print(f"mcp-cassette: {answers_text(session.match.matcher, answers)}")
+        # When the test already failed on its own terms, a teardown ERROR on top of
+        # the FAILED only buries it. Matches use_cassette, which skips the report
+        # checks when its block raised.
+        if not request.node.stash.get(_FAILED, False):
             session.finalize()
