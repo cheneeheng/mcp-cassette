@@ -9,6 +9,7 @@ this page mirrors it.
 mcp-cassette record  --cassette PATH [--url URL] [flags] [-- CMD ...]
 mcp-cassette serve   CASSETTE [flags] [-- CMD ...]
 mcp-cassette check   CASSETTE [--record] [--env KEY=VALUE] [--timeout SECONDS] -- CMD ...
+mcp-cassette check-matcher CASSETTE --matcher FILE
 mcp-cassette inspect CASSETTE [--method METHOD] [--grep PATTERN] [--timeline | --tools] [--format text|json] [--faults PATH]
 mcp-cassette diff    OLD NEW [--format text|json] [--tools-only]
 mcp-cassette lint    CASSETTE... [--baseline PATH] [--require-redaction NAME] [--format text|json] [--annotate github] [--select RULE] [--ignore RULE] [--pattern-pack PATH] [--fail-on error|warning] [--no-config] [--entropy | --no-entropy] [--entropy-min-bits FLOAT] [--entropy-min-length N] [--entropy-allow STRING]
@@ -21,10 +22,10 @@ mcp-cassette lint    CASSETTE... [--baseline PATH] [--require-redaction NAME] [-
 | Code | Meaning |
 |---|---|
 | `0` | Success. For `lint`: no error-severity findings. |
-| `2` | Usage error, or a cassette, fault overlay, or pack that is missing, unreadable, malformed, or has an unsupported `format_version`. Also: an unknown rule id in `--select`/`--ignore`, a redaction pack the cassette's manifest names that cannot be resolved, and `--redact-salt-env` without `MCP_CASSETTE_REDACT_SALT`. |
+| `2` | Usage error, or a cassette, fault overlay, or pack that is missing, unreadable, malformed, or has an unsupported `format_version`. Also: an unknown rule id in `--select`/`--ignore`, a redaction pack the cassette's manifest names that cannot be resolved, `--redact-salt-env` without `MCP_CASSETTE_REDACT_SALT`, and a `--matcher` file that cannot be used. `check-matcher`: the matcher raised an error or returned something that is no answer. |
 | `3` | `serve`: an unmatched request was received. Under the default `--on-unmatched stop` the run ends at the first one. |
 | `4` | `lint`: at least one finding at or above `--fail-on` (default: error severity), or a cassette failing `--require-redaction`. |
-| `5` | `diff`: the two cassettes differ. `check`: the server's tools differ from the cassette's. |
+| `5` | `diff`: the two cassettes differ. `check`: the server's tools differ from the cassette's. `check-matcher`: the matcher gave at least one answer that differs from the recorded one. |
 | `6` | `record`, `serve --new-episodes`: another live process holds the cassette for writing. Worth retrying; see [OP-06](OP-06-parallel-test-runs.md). |
 | `7` | `check`: the server did not start (it exited, closed its pipes, or did not answer within `--timeout`). |
 | `130` | Recording interrupted by a signal; the cassette was finalized first. |
@@ -105,9 +106,8 @@ Stands up a replay server. The transport is inferred from the cassette.
 |---|---|---|
 | `--port N` | `0` (ephemeral) | Port for an http cassette. The URL is printed on startup. |
 | `--url URL` | cassette's `server_url` | Fall-through target for `--new-episodes` on an http cassette. |
-| `--ordering per_method\|strict\|none` | `per_method` | Match ordering discipline. |
+| `--matcher FILE` | — | Your Python file that decides which recorded answer a request gets. Without it, a request gets the first unused answer to an equal request, `params._meta` left out. See [HT-12](../how-to/HT-12-write-a-matcher.md). |
 | `--on-unmatched stop\|error` | `stop` | At a request the cassette cannot answer: `stop` answers it with an error, prints the divergence report and ends the run; `error` answers with the error and keeps serving. Both exit `3`. A stdio cassette only; HTTP replay always keeps serving. |
-| `--ignore-param POINTER` | — | JSON pointer excluded from matching. Repeatable. `params._meta` is always excluded. |
 | `--rewrite-protocol-version` | off | Answer `initialize` with the client's requested version. |
 | `--faults PATH` | — | Fault overlay JSON sidecar. Replay-only: with `--new-episodes` it is a usage error (exit `2`). |
 | `--pii-pack PATH` | — | A redaction pack the cassette's manifest names, when its recorded path no longer resolves. Repeatable. |
@@ -259,6 +259,26 @@ start, `2` usage: no baseline without `--record`, a refused `--record`, a baseli
 `tools/list` result, or an HTTP cassette. The fresh session is redacted the way the
 baseline was, so a redaction pack used at record time never reads as a change. See
 [HT-09. Catch a server that changed under you](../how-to/HT-09-gate-a-drifting-server.md).
+
+## OP-04.8 `check-matcher`
+
+Checks a matcher file against a recording, without the server and without an agent. It hides
+each recorded tool call the matcher covers, asks the matcher for it, and compares the answer
+with the recorded one.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `CASSETTE` | required | The recording the matcher is for. It needs calls from several runs to compare with. |
+| `--matcher FILE` | required | The matcher file. |
+
+```
+mcp-cassette check-matcher examples/cassettes/files.mcp.json --matcher examples/matchers/server_filesystem.py
+```
+
+Exit `0` without a difference, `5` with at least one, each shown with a diff, `2` when a file
+cannot be used or the matcher failed on a call. A call the matcher gives no answer to is not a
+difference. It cannot find a matcher that answers where it should give none. See
+[HT-12.4](../how-to/HT-12-write-a-matcher.md#ht-124-check-it-against-the-recording).
 
 ---
 

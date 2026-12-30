@@ -90,4 +90,4 @@ a schema description is R005's; injection phrasing in the same description is R0
 
 ---
 
-[← HT-10 Redact PII from free text](HT-10-redact-pii.md) · [Guide index](../index.md)
+[← HT-10 Redact PII from free text](HT-10-redact-pii.md) · [Guide index](../index.md) · [HT-12 Write a matcher for your server →](HT-12-write-a-matcher.md)

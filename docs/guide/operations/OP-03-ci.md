@@ -45,9 +45,10 @@ request and on a schedule, because a server you launch unpinned changes on its o
 day, not yours. Reading a red tripwire and accepting a change:
 [HT-09](../how-to/HT-09-gate-a-drifting-server.md).
 
-Exit codes you will see in a red build: `2` a usage or file error, `3` a replay miss, `5`
-a server's tools changed, `6` a cassette held for writing by another process, `7` a server
-did not start. The packaged Action and its `lint`/`diff` checks (OP-03.3) are frozen beyond
+Exit codes you will see in a red build: `2` a usage or file error, also a matcher file that
+cannot be used, `3` a replay miss, `5` a server's tools changed, or `check-matcher` found an
+answer that differs from the recorded one, `6` a cassette held for writing by another process,
+`7` a server did not start. The packaged Action and its `lint`/`diff` checks (OP-03.3) are frozen beyond
 Stage 1 and add `4`, a lint finding or a missing redaction profile.
 
 ## OP-03.1 The one non-negotiable setting

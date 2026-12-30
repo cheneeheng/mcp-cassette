@@ -24,6 +24,8 @@ replays.
 | `test_lint_v4.py` | Rules R005 (secrets), R006 (schema text), R007 (lookalike names), `--annotate github`, `--require-redaction`, a pack targeting the `name` surface, unknown rule ids, and multi-cassette arity. |
 | `test_claims.py` | The single-writer claim: a second recorder is refused, a `once` session waits and then replays what the writer recorded, the CLI exits `6`, `--force` breaks it, readers share freely. |
 | `test_async_door.py` | `use_cassette_async` replaying in the caller's loop, under asyncio and trio. |
+| `matchers/` | Two matchers to copy, for `@modelcontextprotocol/server-filesystem` 2.6.0 and `@modelcontextprotocol/server-memory` 2.2.4. |
+| `test_example_matchers.py` | Both matchers on a recording of their server: the same files and entries asked for in other groups, and a miss for what was never recorded. |
 | `cassettes/` | The committed cassettes those tests replay, plus `pii.mcp.json` (recorded with a redaction pack under the `team-baseline` profile) and three for the lint and drift demos: `tools.mcp.json` (a clean `tools/list` recording), `injected.mcp.json` (the same recording with a deliberately poisoned tool description), and `tools-v2.mcp.json` (the server one version later — poisoned description *and* a changed `inputSchema`). |
 
 ## The golden cassette
@@ -41,7 +43,7 @@ Prove replay-only mode against one file or the whole directory:
 
 ```bash
 MCP_CASSETTE_MODE=none uv run pytest examples/test_echo.py -q   # one file: 4 passed
-MCP_CASSETTE_MODE=none uv run pytest examples/ -q               # all examples: 28 passed
+MCP_CASSETTE_MODE=none uv run pytest examples/ -q               # all examples: 45 passed
 ```
 
 No server, no network, no credentials. Under `none` a missing cassette fails the run with
@@ -81,7 +83,9 @@ Refresh cassettes per-file instead (delete + default `once` mode, as above).
 `fault.mcp.json` can't be regenerated through its own test at all; record it from a
 plain `echo` session — e.g. the CLI `record` command below. The lint-demo cassettes
 are also CLI-recorded, not test-recorded (see the lint section). `surfaces.mcp.json` is hand-written, which is why
-it carries no redaction manifest.
+it carries no redaction manifest. `files.mcp.json` and `memory.mcp.json` were recorded once
+from the two real servers on made-up data, and the shared folder was then written as
+`/srv/shop`.
 
 ## What each test shows
 
@@ -143,6 +147,18 @@ has nothing to protect there.
 - **`test_async_door.py`** — `use_cassette_async` serves the committed HTTP cassette as a
   task in the caller's event loop, under both asyncio and trio. The sync door refuses
   to run inside a loop and names the async one.
+- **`test_example_matchers.py`** — the recorded agent read three files in one call. Here the
+  agent asks for two of them, one by its full path, and gets the answer the real server would
+  give, put together from the recorded ones. The memory server's matcher does the same for
+  entries and the relations between them. Check a matcher without its server:
+
+  ```bash
+  mcp-cassette check-matcher examples/cassettes/files.mcp.json \
+    --matcher examples/matchers/server_filesystem.py   # 6 same, 0 differ: exit 0
+  ```
+
+  How to write your own:
+  [HT-12](../docs/guide/how-to/HT-12-write-a-matcher.md).
 
 ## Gate cassettes in CI and at commit time
 

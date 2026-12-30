@@ -67,6 +67,9 @@ The core loop, in the order most teams adopt it:
   — `check`: fail CI the day a third-party server stops starting or changes its tools.
 - **HT-01** [Record and replay a stdio server](how-to/HT-01-record-and-replay.md) — the
   core loop, record modes, re-recording.
+- **HT-12** [Write a matcher for your server](how-to/HT-12-write-a-matcher.md): keep a
+  recording working when the agent asks for the same things in another way. With
+  [the prompt](how-to/HT-12-matcher-prompt.md) that lets a coding agent write it.
 - **HT-04** [Inject faults](how-to/HT-04-inject-faults.md) — drive a resilience matrix off
   one recording.
 - **HT-07** [Redact secrets](how-to/HT-07-redact-secrets.md) — what is scrubbed by default

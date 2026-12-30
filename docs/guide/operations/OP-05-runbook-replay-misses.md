@@ -36,8 +36,9 @@ lists every miss after the block.
 
 0. Read the divergence report. `step N` counts the agent's requests from `initialize` as
    step 1. The diff is recorded call (`-`) against new call (`+`), as matching sees them:
-   `params._meta` and your `ignore_params` are already dropped, so every changed line is
-   one that broke the match. If the report says `the recording has no calls left`, the
+   `params._meta` is already dropped. The recorded call is the first unused one of the same
+   method, so it can be another tool's call when the agent changed its order. With a
+   matcher, its reason stands under the diff. If the report says `the recording has no calls left`, the
    agent made more calls than were recorded (remediation A). If it says `has no recorded
    response`, the recording was cut short (Incident 2).
 
@@ -50,14 +51,16 @@ lists every miss after the block.
    If the missed method has count `0`, the agent is making a call that was never
    recorded — go to remediation A.
 
-2. If the method *is* present, the mismatch is in the params or the ordering. Check
-   whether anything volatile is in the request: a UUID, a timestamp, a nonce, a
-   temp-directory path. Go to remediation B.
+2. If the method *is* present, the mismatch is in the params. Check whether anything
+   volatile is in the request: a UUID, a timestamp, a nonce, a temp-directory path. Go to
+   remediation B.
 
-3. Check whether the agent changed its call *sequence* (a new prompt, a new tool
-   selection heuristic) rather than its call *content*. Under `per_method` ordering,
-   repeat calls to a method are consumed in recorded order, so a reordered pair of calls
-   with different params misses. Go to remediation C.
+3. Search the cassette for what the agent asked for. If it is there, only asked for in
+   another way (two files in one call instead of two calls, a full path instead of a short
+   one), go to remediation B. If it is not there, go to remediation A.
+
+   The order of *different* calls is never the reason: they may come in any order. The same
+   call sent more often than it was recorded misses, and that is remediation A.
 
 ### OP-05.1.2 Remediation
 
@@ -70,26 +73,17 @@ MCP_CASSETTE_MODE=new_episodes uv run pytest tests/test_agent.py::test_agent
 Known interactions replay; misses go to the real server and are appended. Requires
 credentials and network. Review the appended messages before committing.
 
-**B — a volatile field breaks the match.** Exclude it rather than re-recording:
+**B — a volatile field, or the same data asked for in another way.** Write a matcher, a small
+Python file that decides which recorded answer such a request gets, and name it in the marker:
 
 ```python
-@pytest.mark.mcp_cassette(ignore_params=["/params/arguments/requestId"])
+@pytest.mark.mcp_cassette(matcher="tests/matchers/github.py")
 def test_agent(mcp_cassette):
     ...
 ```
 
-The pointer addresses the field inside the request object. Re-run; the miss should be
-gone.
-
-**C — the order changed.** Loosen the discipline for that test:
-
-```python
-@pytest.mark.mcp_cassette(ordering="none")
-```
-
-`none` lets any matching exchange answer, any number of times, in any order. It is the
-weakest guarantee — prefer `per_method`, and use `none` only when the agent legitimately
-varies its sequencing.
+[HT-12. Write a matcher for your server](../how-to/HT-12-write-a-matcher.md) has short ones to
+copy and a prompt with which a coding agent writes one. Re-run; the miss should be gone.
 
 **Last resort — re-record.** Only when the server's behaviour genuinely changed:
 

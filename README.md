@@ -101,6 +101,17 @@ mcp-cassette: replay diverged at step 2: tools/call: no recorded call matches
 
 The run exits `3` and the fixture fails the test with the same block. Replay never falls through to the live server, because live data would make the comparison with the old agent unfair. Trace metadata in `params._meta`, where Langfuse and OpenTelemetry put a fresh id on every call, never decides a match. For an agent that recovers from a failed call, `on_unmatched="error"` on the marker (`serve --on-unmatched error`) answers the miss with an error and keeps serving; the run still exits `3`.
 
+Matching is exact, but different calls may come in any order. When your agent asks for the same data in another way, such as two files in one call instead of two, write a **matcher**: one Python function in your tests that picks a recorded answer or builds one from several.
+
+```python
+@pytest.mark.mcp_cassette(matcher="tests/matchers/files.py")
+def test_agent_reads_the_files(mcp_cassette): ...
+```
+
+The guide has a prompt with which a coding agent writes it, and `mcp-cassette check-matcher CASSETTE --matcher FILE` compares its answers with the recorded ones, with no server. Two examples to copy, for the filesystem and the memory server, are in [`examples/matchers/`](https://github.com/cheneeheng/mcp-cassette/tree/main/examples/matchers).
+
+Full chapter: [HT-12. Write a matcher for your server](https://github.com/cheneeheng/mcp-cassette/blob/main/docs/guide/how-to/HT-12-write-a-matcher.md).
+
 Runnable from a clone: [`examples/test_divergence.py`](https://github.com/cheneeheng/mcp-cassette/blob/main/examples/test_divergence.py).
 
 Full chapter: [OP-05. Runbook: replay misses and failed recordings](https://github.com/cheneeheng/mcp-cassette/blob/main/docs/guide/operations/OP-05-runbook-replay-misses.md).

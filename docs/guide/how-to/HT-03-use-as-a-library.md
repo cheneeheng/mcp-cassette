@@ -125,7 +125,7 @@ from mcp_cassette import Fault, FaultOverlay, MatchConfig, PaceConfig, use_casse
 with use_cassette(
     "cassettes/search.mcp.json",
     mode="none",
-    match=MatchConfig(ordering="strict"),
+    match=MatchConfig(matcher="matchers/search.py"),  # see HT-12
     faults=FaultOverlay(faults=[Fault.timeout("tools/call", nth=1)]),
     pace=PaceConfig(mode="recorded", scale=0.2),
 ) as session:

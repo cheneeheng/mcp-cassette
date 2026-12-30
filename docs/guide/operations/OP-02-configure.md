@@ -15,8 +15,7 @@ detail section it points at. `use_cassette_async` takes the same keywords as
 |---|---|---|---|---|
 | record mode | `mode=` / `mcp_cassette_mode` | `mode=` | pick `record` or `serve` | [OP-02.1](#op-021-record-mode) |
 | cassette path | `cassette=` / `mcp_cassette_dir` | `cassette` argument | `--cassette PATH` / positional | [OP-02.2](#op-022-ini-options) |
-| match ordering | `ordering=` | `MatchConfig(ordering=)` | `--ordering` | [OP-02.4](#op-024-matching) |
-| ignore a param | `ignore_params=` | `MatchConfig(ignore_params=)` | `--ignore-param` | [OP-02.4](#op-024-matching) |
+| matcher file | `matcher=` | `MatchConfig(matcher=)` | `--matcher` | [OP-02.4](#op-024-matching) |
 | protocol rewrite | `rewrite_protocol_version=` | `MatchConfig(rewrite_protocol_version=)` | `--rewrite-protocol-version` | [OP-02.4](#op-024-matching) |
 | faults | `with_faults(...)` | `faults=` | `--faults PATH` | [HT-04](../how-to/HT-04-inject-faults.md) |
 | pacing | `pace=`, `pace_scale=`, `pace_cap_ms=` | `pace=PaceConfig(...)` | `--pace`, `--pace-scale`, `--pace-cap-ms` | [HT-05](../how-to/HT-05-replay-timing.md) |
@@ -109,8 +108,7 @@ directory env var would reach exactly one door of four.
 @pytest.mark.mcp_cassette(
     mode="none",
     cassette="tests/cassettes/shared/github.mcp.json",
-    ordering="strict",
-    ignore_params=["/params/arguments/requestId"],
+    matcher="tests/matchers/github.py",
     rewrite_protocol_version=True,
 )
 ```
@@ -119,31 +117,32 @@ directory env var would reach exactly one door of four.
 |---|---|---|
 | `mode` | (falls through to ini) | Record mode for this test. |
 | `cassette` | derived path | Explicit cassette path. |
-| `ordering` | `per_method` | Match ordering discipline. |
+| `matcher` | none | Your Python file that decides which recorded answer a request gets. A relative path counts from pytest's `rootpath`. |
 | `on_unmatched` | `stop` | `stop` ends replay at the first miss with a divergence report; `error` answers it with an error and keeps serving. |
-| `ignore_params` | `[]` | JSON pointers excluded from the match key. |
 | `rewrite_protocol_version` | `False` | Answer `initialize` with the client's requested `protocolVersion` instead of the recorded one. |
 | `pii_packs` | `[]` | Redaction pack files: applied when recording, and used to resolve the manifest's packs when replaying. |
 
+An unknown keyword fails the test at setup and names it. Only the marker closest to the test
+is read, so a test with its own marker repeats what it needs from the module's.
+
 ## OP-02.4 Matching
+
+A request gets the first recorded answer to an equal request that is not used up yet. Equal
+means the same `method` and `params`. The JSON-RPC `id` is **never** matched on: replay
+re-stamps the client's id onto the recorded response. `/params/_meta` is left out too, because
+tracers put a fresh trace id there on every call.
 
 `MatchConfig` fields, all also reachable from the CLI `serve` flags:
 
 | Field | Default | Notes |
 |---|---|---|
-| `match_on` | `["method", "params"]` | The JSON-RPC `id` is **never** matched on; replay re-stamps the client's id onto the recorded response. |
-| `ignore_params` | `[]` | JSON pointers dropped before the key is computed. CLI: `--ignore-param` (repeatable). `/params/_meta` is always dropped first: tracers put a fresh trace id there on every call. |
-| `ordering` | `per_method` | CLI: `--ordering per_method\|strict\|none`. |
+| `matcher` | none | Your Python file whose function decides which recorded answer a request gets, or builds one from several. CLI: `--matcher FILE`. A relative path counts from the current folder. See [HT-12](../how-to/HT-12-write-a-matcher.md). |
 | `on_unmatched` | `stop` | At a request the cassette cannot answer, `stop` answers it with an error, prints the divergence report (the step, and a diff of the recorded call against the new one) and ends the run; `error` answers with the error and keeps serving. Both exit `3`. CLI: `--on-unmatched stop\|error`. Streamable HTTP replay always behaves as `error`. |
 | `rewrite_protocol_version` | `False` | CLI: `--rewrite-protocol-version`. |
 
-Three ordering disciplines:
-
-| `ordering` | Behaviour |
-|---|---|
-| `per_method` (default) | Answer with the earliest unconsumed exchange whose match key is equal; mark it consumed. Repeat calls to the same method replay in recorded order. |
-| `strict` | The next unconsumed exchange must match, or the request is a miss. |
-| `none` | Any matching exchange answers, unlimited times, in any order. |
+An unknown field is a `ValidationError`. The comparing settings of 0.5.0 are gone, and
+[HT-12.8](../how-to/HT-12-write-a-matcher.md#ht-128-what-breaks-for-a-user-of-050) lists what
+to write in their place.
 
 ## OP-02.5 Redaction
 
