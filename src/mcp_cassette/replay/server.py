@@ -8,6 +8,7 @@ network, no subprocess, no wall-clock reads in the response path.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import warnings
@@ -15,7 +16,7 @@ from typing import Any
 
 import anyio
 import anyio.abc
-from anyio.abc import ByteSendStream
+from anyio.abc import ByteReceiveStream, ByteSendStream
 
 from .._stdio import stdin_stream, stdout_stream
 from ..cassette import Cassette, FaultOverlay, MatchConfig, Message, PaceConfig
@@ -144,6 +145,12 @@ class ReplayServer:
     async def _arun(self) -> int:
         stdin = stdin_stream()
         stdout = stdout_stream()
+        # Our stream holds the real stdout, the line to the agent. What a matcher
+        # prints from here on goes to stderr and cannot break it.
+        with contextlib.redirect_stdout(sys.stderr):
+            return await self._serve(stdin, stdout)
+
+    async def _serve(self, stdin: ByteReceiveStream, stdout: ByteSendStream) -> int:
         stopped = False
         async with anyio.create_task_group() as tg:
             self._deferred = tg

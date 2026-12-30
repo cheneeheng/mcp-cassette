@@ -207,7 +207,7 @@ def test_leading_notifications_emitted_only_once() -> None:
         ),
         *[m.model_copy(update={"seq": m.seq + 1}) for m in _init_exchange_messages({})],
     ]
-    server = ReplayServer(_cassette(messages), match=MatchConfig(ordering="none"))
+    server = ReplayServer(_cassette(messages))
     sink = _drive(server, [INIT_LINE, INIT_LINE])
     ready = [
         line

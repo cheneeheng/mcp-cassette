@@ -1,32 +1,31 @@
 """Request matching for replay.
 
 Turns a cassette's recorded messages into ordered exchanges (client request, its server
-response, and the server notifications anchored to it) and matches incoming client
-requests against them per a :class:`MatchConfig`. Matching is structural over parsed
-JSON; the JSON-RPC ``id`` is never matched on and is re-stamped by the server.
+response, and the server notifications anchored to it) and asks a matcher which of them
+answers an incoming request: the tester's own file, or :func:`~.matchers.exact` when
+:class:`MatchConfig` names none. The JSON-RPC ``id`` never reaches a matcher and is
+re-stamped by the server.
 """
 
 from __future__ import annotations
 
-import copy
 import difflib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel
 
 from .cassette import Cassette, MatchConfig, Message
-
-_TRACE_META = "/params/_meta"
+from .matchers import MatchReply, MatchRequest, RecordedCall, exact, load_matcher
 
 
 class Divergence(BaseModel):
     """Where a replayed run first departed from the recording.
 
-    Both calls are request ``params`` as matching sees them (``_meta`` and
-    ``ignore_params`` dropped), so a diff of the two shows only what made the match
-    fail. Travels to the fixture through the report sidecar.
+    Both calls are request ``params`` as a matcher sees them, without ``_meta``. The
+    diff shows every other field that differs, also one a matcher leaves out on
+    purpose. Travels to the fixture through the report sidecar.
 
     Attributes:
         step: 1-based count of client requests in this replay, ``initialize``
@@ -77,15 +76,11 @@ class Exchange:
         response: The matching server response message, if one was recorded.
         notifications: Server notifications recorded between the request and its
             response, replayed immediately after the response.
-        key: Canonical match key computed from the active :class:`MatchConfig`.
-        consumed: Whether this exchange has been used (per-method / strict ordering).
     """
 
     request: Message
     response: Message | None
     notifications: list[Message] = field(default_factory=list)
-    key: str = ""
-    consumed: bool = False
 
 
 class Matcher:
@@ -97,9 +92,17 @@ class Matcher:
         Args:
             cassette: The loaded cassette to replay.
             config: Matching configuration; defaults to :class:`MatchConfig` defaults.
+
+        Raises:
+            MatcherError: If the config names a matcher file that cannot be used.
         """
         self.config = config or MatchConfig()
+        path = self.config.matcher
+        self._matcher = None if path is None else load_matcher(path)
         self._exchanges = self._build_exchanges(cassette)
+        # The replay servers answer initialize themselves, so a matcher never sees it.
+        self._answers = [ex for ex in self._exchanges if not _is_initialize(ex)]
+        self._calls = [_recorded_call(ex) for ex in self._answers]
         self._misses: list[str] = []
 
     @property
@@ -112,6 +115,10 @@ class Matcher:
         """Human-readable summaries of unmatched requests seen so far."""
         return list(self._misses)
 
+    def recorded_calls(self) -> list[RecordedCall]:
+        """The recorded calls as a matcher gets them, in recorded order."""
+        return list(self._calls)
+
     def find(self, request_obj: dict[str, Any]) -> Exchange | None:
         """Find the recorded exchange for an incoming client request.
 
@@ -122,13 +129,19 @@ class Matcher:
             The matching :class:`Exchange`, or ``None`` if nothing matches (the miss is
             recorded).
         """
-        key = self._canonical_key(request_obj)
-        match = self._lookup(key)
-        if match is None:
-            method = request_obj.get("method", "<none>")
-            digest = self._params_digest(request_obj)
-            self._misses.append(f"{method} params={digest}")
-        return match
+        request = _match_request(request_obj)
+        if self._matcher is None:
+            reply = MatchReply(call=exact(request, self._calls))
+        else:
+            reply = self._matcher.ask(request, self._calls)
+        if reply.call is None:
+            miss = f"{request.method} params={self._params_digest(request_obj)}"
+            self._misses.append(f"{miss}: {reply.reason}" if reply.reason else miss)
+            return None
+        # By identity: a hand-edited cassette may hold one seq twice.
+        place = next(i for i, call in enumerate(self._calls) if call is reply.call)
+        self._calls[place] = replace(reply.call, used=True)
+        return self._answers[place]
 
     def record_miss(self, summary: str) -> None:
         """Record an externally-detected miss summary."""
@@ -154,64 +167,24 @@ class Matcher:
         Returns:
             The :class:`Divergence`.
         """
-        method = str(request_obj.get("method", "<none>"))
-        new_call = self._canonical(request_obj).get("params")
+        request = _match_request(request_obj)
         if matched is not None:
-            recorded = self._canonical(_payload_obj(matched.request)).get("params")
-            return Divergence(
-                step=step,
-                method=method,
-                new_call=new_call,
-                recorded_call=recorded,
-                reason="no-response",
-            )
-        expected = self._expected(method)
-        recorded = (
-            None
-            if expected is None
-            else self._canonical(_payload_obj(expected.request)).get("params", {})
-        )
+            recorded = _match_request(_payload_obj(matched.request)).params
+        else:
+            expected = self._expected(request.method)
+            recorded = None if expected is None else expected.params or {}
         return Divergence(
-            step=step, method=method, new_call=new_call, recorded_call=recorded
+            step=step,
+            method=request.method,
+            new_call=request.params,
+            recorded_call=recorded,
+            reason="no-match" if matched is None else "no-response",
         )
 
-    def _expected(self, method: str) -> Exchange | None:
-        # initialize bypasses the matcher (the server answers it directly), so its
-        # exchange is never consumed and must never be the call a reader is shown.
-        pending = [
-            ex for ex in self._exchanges if not ex.consumed and not _is_initialize(ex)
-        ]
-        if self.config.ordering != "strict":
-            same = [
-                ex for ex in pending if _payload_obj(ex.request).get("method") == method
-            ]
-            pending = same or pending
-        return pending[0] if pending else None
-
-    def _lookup(self, key: str) -> Exchange | None:
-        ordering = self.config.ordering
-        if ordering == "none":
-            for ex in self._exchanges:
-                if ex.key == key:
-                    return ex
-            return None
-        if ordering == "strict":
-            for ex in self._exchanges:
-                # The replay servers answer initialize themselves, so its exchange
-                # is never consumed here and must not hold the head of the line.
-                if ex.consumed or _is_initialize(ex):
-                    continue
-                if ex.key == key:
-                    ex.consumed = True
-                    return ex
-                return None  # next-in-line did not match -> unmatched
-            return None
-        # per_method (default): earliest unconsumed exchange with the same key
-        for ex in self._exchanges:
-            if not ex.consumed and ex.key == key:
-                ex.consumed = True
-                return ex
-        return None
+    def _expected(self, method: str) -> RecordedCall | None:
+        unused = [call for call in self._calls if not call.used]
+        same = [call for call in unused if call.method == method]
+        return next(iter(same or unused), None)
 
     def _build_exchanges(self, cassette: Cassette) -> list[Exchange]:
         messages = cassette.messages
@@ -237,29 +210,10 @@ class Matcher:
                     exchanges[-1].notifications.extend(pending_notifications)
                     pending_notifications = []
                 response = response_by_id.get(m.msg_id)
-                ex = Exchange(
-                    request=m,
-                    response=response,
-                    key=self._canonical_key(_payload_obj(m)),
-                )
-                exchanges.append(ex)
+                exchanges.append(Exchange(request=m, response=response))
         if exchanges and pending_notifications:
             exchanges[-1].notifications.extend(pending_notifications)
         return exchanges
-
-    def _canonical_key(self, obj: dict[str, Any]) -> str:
-        clone = self._canonical(obj)
-        components = {name: clone.get(name) for name in self.config.match_on}
-        return json.dumps(components, sort_keys=True, separators=(",", ":"))
-
-    def _canonical(self, obj: dict[str, Any]) -> dict[str, Any]:
-        clone = copy.deepcopy(obj)
-        # Always, before the caller's list: tracers (Langfuse, OpenTelemetry) put a
-        # fresh trace id in params._meta on every call, so matching on it would make
-        # every traced agent miss.
-        for ptr in [_TRACE_META, *self.config.ignore_params]:
-            _delete_pointer(clone, ptr)
-        return clone
 
     @staticmethod
     def _params_digest(obj: dict[str, Any]) -> str:
@@ -278,33 +232,25 @@ def _is_initialize(exchange: Exchange) -> bool:
     return _payload_obj(exchange.request).get("method") == "initialize"
 
 
-def _delete_pointer(root: Any, pointer: str) -> None:
-    if not pointer.startswith("/"):
-        # Bare token: treat as a top-level key for convenience.
-        if isinstance(root, dict):  # pragma: no branch — root is always the request obj
-            root.pop(pointer, None)
-        return
-    tokens = [p.replace("~1", "/").replace("~0", "~") for p in pointer.split("/")[1:]]
-    if not tokens:  # pragma: no cover — a "/"-prefixed pointer splits into >=1 token
-        return
-    node = root
-    for token in tokens[:-1]:
-        if isinstance(node, dict) and token in node:
-            node = node[token]
-        elif isinstance(node, list) and _is_index(token, len(node)):
-            node = node[int(token)]
-        else:
-            return
-    last = tokens[-1]
-    if isinstance(node, dict):
-        node.pop(last, None)
-    elif isinstance(node, list) and _is_index(last, len(node)):
-        del node[int(last)]
+def _match_request(obj: dict[str, Any]) -> MatchRequest:
+    params = obj.get("params")
+    if isinstance(params, dict):
+        # Tracers (Langfuse, OpenTelemetry) put a fresh trace id in params._meta on
+        # every call, so comparing it would make every traced agent miss.
+        params = {name: value for name, value in params.items() if name != "_meta"}
+    return MatchRequest(method=str(obj.get("method", "<none>")), params=params)
 
 
-def _is_index(token: str, length: int) -> bool:
-    try:
-        idx = int(token)
-    except ValueError:
-        return False
-    return 0 <= idx < length
+def _recorded_call(exchange: Exchange) -> RecordedCall:
+    request = _match_request(_payload_obj(exchange.request))
+    answer = _payload_obj(exchange.response) if exchange.response else {}
+    result = answer.get("result")
+    if not isinstance(result, dict) or result.get("isError"):
+        result = None
+    return RecordedCall(
+        method=request.method,
+        params=request.params,
+        result=result,
+        used=False,
+        seq=exchange.request.seq,
+    )

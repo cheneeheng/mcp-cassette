@@ -116,7 +116,7 @@ def test_recorded_gaps_are_replayed(tmp_path: Path) -> None:
     cassette = _cassette(tmp_path / "paced.mcp.json")
     messages = _client_messages()
     # Two tools/call requests carry the same params, so the client sends the same
-    # payload twice; per_method ordering hands out the two recorded exchanges.
+    # payload twice and gets the two recorded exchanges in turn.
     messages[3] = tool_call(3, "echo", {"text": "hi"})
 
     instant = _span(_serve(cassette), messages)

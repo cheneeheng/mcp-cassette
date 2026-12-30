@@ -1,12 +1,17 @@
-"""Matcher unit tests: ordering disciplines, exchange building, ignore_params."""
+"""Matcher unit tests: recorded order, exchange building, divergence."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from mcp_cassette.cassette import Cassette, MatchConfig, Message
 from mcp_cassette.matching import Matcher
+
+MATCHERS = Path(__file__).parents[1] / "matchers"
+STRICT = MatchConfig(matcher=MATCHERS / "strict.py")
+ANY_TIME = MatchConfig(matcher=MATCHERS / "any_time.py")
 
 
 def _msg(
@@ -76,24 +81,24 @@ TWO_CALLS = [
 ]
 
 
-def test_ordering_none_always_returns_first_match_without_consuming() -> None:
-    matcher = Matcher(_cassette(TWO_CALLS), MatchConfig(ordering="none"))
+def test_any_time_always_returns_first_match_without_using_it_up() -> None:
+    matcher = Matcher(_cassette(TWO_CALLS), ANY_TIME)
     first = matcher.find(_req_obj("tools/call", {"name": "counter"}))
     again = matcher.find(_req_obj("tools/call", {"name": "counter"}))
     assert first is not None and again is not None
-    assert first is again  # not consumed, same exchange every time
+    assert first is again  # the same exchange every time
     assert first.response is not None
     assert first.response.payload["result"] == {"n": 1}  # type: ignore[index]
 
 
-def test_ordering_none_miss_returns_none() -> None:
-    matcher = Matcher(_cassette(TWO_CALLS), MatchConfig(ordering="none"))
+def test_any_time_miss_returns_none() -> None:
+    matcher = Matcher(_cassette(TWO_CALLS), ANY_TIME)
     assert matcher.find(_req_obj("tools/other", {})) is None
     assert matcher.misses == ["tools/other params={}"]
 
 
-def test_ordering_strict_consumes_in_recorded_order() -> None:
-    matcher = Matcher(_cassette(TWO_CALLS), MatchConfig(ordering="strict"))
+def test_strict_uses_calls_up_in_recorded_order() -> None:
+    matcher = Matcher(_cassette(TWO_CALLS), STRICT)
     first = matcher.find(_req_obj("tools/call", {"name": "counter"}))
     second = matcher.find(_req_obj("tools/call", {"name": "counter"}))
     assert first is not None and second is not None
@@ -102,16 +107,16 @@ def test_ordering_strict_consumes_in_recorded_order() -> None:
     assert second.response.payload["result"] == {"n": 2}  # type: ignore[index]
 
 
-def test_ordering_strict_next_in_line_mismatch_is_unmatched() -> None:
-    matcher = Matcher(_cassette(TWO_CALLS), MatchConfig(ordering="strict"))
+def test_strict_next_in_line_mismatch_is_unmatched() -> None:
+    matcher = Matcher(_cassette(TWO_CALLS), STRICT)
     # next-in-line is the counter call; asking for anything else is a miss
     assert matcher.find(_req_obj("tools/call", {"name": "echo"})) is None
-    # the queue head is NOT consumed by the miss
+    # the queue head is NOT used up by the miss
     assert matcher.find(_req_obj("tools/call", {"name": "counter"})) is not None
 
 
-def test_ordering_strict_exhausted_queue_is_unmatched() -> None:
-    matcher = Matcher(_cassette(TWO_CALLS), MatchConfig(ordering="strict"))
+def test_strict_exhausted_queue_is_unmatched() -> None:
+    matcher = Matcher(_cassette(TWO_CALLS), STRICT)
     matcher.find(_req_obj("tools/call", {"name": "counter"}))
     matcher.find(_req_obj("tools/call", {"name": "counter"}))
     assert matcher.find(_req_obj("tools/call", {"name": "counter"})) is None
@@ -129,16 +134,16 @@ WITH_HANDSHAKE = [
 ]
 
 
-def test_ordering_strict_matches_the_first_call_after_a_recorded_handshake() -> None:
-    matcher = Matcher(_cassette(WITH_HANDSHAKE), MatchConfig(ordering="strict"))
+def test_strict_matches_the_first_call_after_a_recorded_handshake() -> None:
+    matcher = Matcher(_cassette(WITH_HANDSHAKE), STRICT)
     exchange = matcher.find(_req_obj("tools/call", {"name": "counter"}))
     assert exchange is not None
     assert exchange.response is not None
     assert exchange.response.payload["result"] == {"n": 1}  # type: ignore[index]
 
 
-def test_ordering_strict_still_enforces_order_after_a_recorded_handshake() -> None:
-    matcher = Matcher(_cassette(WITH_HANDSHAKE), MatchConfig(ordering="strict"))
+def test_strict_still_enforces_order_after_a_recorded_handshake() -> None:
+    matcher = Matcher(_cassette(WITH_HANDSHAKE), STRICT)
     assert matcher.find(_req_obj("tools/call", {"name": "echo"})) is None
 
 
@@ -190,46 +195,9 @@ def test_mid_stream_notifications_anchor_to_previous_exchange() -> None:
 
 def test_request_with_raw_string_payload_gets_empty_key() -> None:
     raw_request = _msg(0, "client", "request", msg_id=1, payload="not json")
-    matcher = Matcher(_cassette([raw_request]), MatchConfig(ordering="none"))
-    # a request whose canonical key is that of an empty object matches it
+    matcher = Matcher(_cassette([raw_request]))
+    # a request whose key is that of an empty object matches it
     assert matcher.find({}) is not None
-
-
-class TestIgnoreParams:
-    def _matcher(self, params: dict[str, Any], *ignore: str) -> Matcher:
-        cassette = _cassette(
-            [_request(0, 1, "tools/call", params), _response(1, 1, {})]
-        )
-        return Matcher(cassette, MatchConfig(ignore_params=list(ignore)))
-
-    def test_bare_token_ignores_top_level_key(self) -> None:
-        matcher = self._matcher({"name": "echo"}, "params")
-        # with "params" ignored entirely, any params payload matches
-        assert matcher.find(_req_obj("tools/call", {"name": "DIFFERENT"})) is not None
-
-    def test_pointer_through_list_element(self) -> None:
-        matcher = self._matcher(
-            {"items": [{"nonce": "aaa", "keep": 1}]}, "/params/items/0/nonce"
-        )
-        varied = _req_obj("tools/call", {"items": [{"nonce": "bbb", "keep": 1}]})
-        assert matcher.find(varied) is not None
-
-    def test_pointer_deleting_list_index(self) -> None:
-        matcher = self._matcher({"items": ["a", "volatile"]}, "/params/items/1")
-        varied = _req_obj("tools/call", {"items": ["a", "OTHER"]})
-        assert matcher.find(varied) is not None
-
-    def test_pointer_to_missing_path_is_noop(self) -> None:
-        matcher = self._matcher({"name": "echo"}, "/params/nope/deep")
-        assert matcher.find(_req_obj("tools/call", {"name": "echo"})) is not None
-
-    def test_pointer_with_non_numeric_list_token_is_noop(self) -> None:
-        matcher = self._matcher({"items": ["a"]}, "/params/items/abc")
-        assert matcher.find(_req_obj("tools/call", {"items": ["a"]})) is not None
-
-    def test_pointer_with_out_of_range_index_is_noop(self) -> None:
-        matcher = self._matcher({"items": ["a"]}, "/params/items/99")
-        assert matcher.find(_req_obj("tools/call", {"items": ["a"]})) is not None
 
 
 class TestTraceMetadata:
@@ -241,28 +209,24 @@ class TestTraceMetadata:
         "_meta": {"traceparent": "00-aaaa-01"},
     }
 
-    def _matcher(self, ignore: list[str]) -> Matcher:
-        cassette = _cassette(
-            [_request(0, 1, "tools/call", self.RECORDED), _response(1, 1, {})]
+    def _matcher(self) -> Matcher:
+        return Matcher(
+            _cassette(
+                [_request(0, 1, "tools/call", self.RECORDED), _response(1, 1, {})]
+            )
         )
-        return Matcher(cassette, MatchConfig(ignore_params=ignore))
 
     def test_calls_differing_only_in_meta_match(self) -> None:
         incoming = {**self.RECORDED, "_meta": {"traceparent": "00-bbbb-01"}}
-        assert self._matcher([]).find(_req_obj("tools/call", incoming)) is not None
+        assert self._matcher().find(_req_obj("tools/call", incoming)) is not None
 
-    def test_a_caller_list_still_drops_meta(self) -> None:
-        incoming = {
-            "name": "echo",
-            "arguments": {"text": "hi", "nonce": "x"},
-            "_meta": {"traceparent": "00-cccc-01"},
-        }
-        matcher = self._matcher(["/params/arguments/nonce"])
-        assert matcher.find(_req_obj("tools/call", incoming)) is not None
+    def test_a_matcher_file_never_sees_meta(self) -> None:
+        (call,) = self._matcher().recorded_calls()
+        assert call.params == {"name": "echo", "arguments": {"text": "hi"}}
 
     def test_other_params_still_decide(self) -> None:
         incoming = {**self.RECORDED, "arguments": {"text": "bye"}}
-        assert self._matcher([]).find(_req_obj("tools/call", incoming)) is None
+        assert self._matcher().find(_req_obj("tools/call", incoming)) is None
 
 
 def _call(text: str, trace: str) -> dict[str, Any]:
@@ -276,7 +240,7 @@ def _call(text: str, trace: str) -> dict[str, Any]:
 class TestDivergence:
     """The recorded call a reader lines up against the one that missed."""
 
-    def _matcher(self, ordering: str = "per_method") -> Matcher:
+    def _matcher(self) -> Matcher:
         init = {"protocolVersion": "2024-11-05"}
         cassette = _cassette(
             [
@@ -288,7 +252,7 @@ class TestDivergence:
                 _response(5, 3, {}),
             ]
         )
-        return Matcher(cassette, MatchConfig(ordering=ordering))  # type: ignore[arg-type]
+        return Matcher(cassette)
 
     def test_points_at_the_next_recorded_call_of_the_same_method(self) -> None:
         matcher = self._matcher()
@@ -307,7 +271,7 @@ class TestDivergence:
         assert "traceparent" not in block  # ignored by matching, so not shown
 
     def test_falls_back_to_the_next_recorded_call_of_any_method(self) -> None:
-        matcher = self._matcher(ordering="strict")
+        matcher = self._matcher()
         incoming = _req_obj("resources/read", {"uri": "ref://x"})
 
         divergence = matcher.divergence(incoming, step=2)

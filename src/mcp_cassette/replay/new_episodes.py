@@ -13,7 +13,9 @@ relative to intercepted responses is not guaranteed.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import sys
 from typing import Any
 
 import anyio
@@ -107,10 +109,16 @@ class NewEpisodesProxy:
             client_in = stdin_stream()
             client_out = stdout_stream()
             our_err = stderr_stream()
-            async with anyio.create_task_group() as tg:
-                tg.start_soon(self._client_loop, client_in, client_out, process.stdin)
-                tg.start_soon(self._server_loop, process.stdout, client_out, process)
-                tg.start_soon(self._forward_stderr, process.stderr, our_err)
+            # What a matcher prints must not reach client_out, the line to the agent.
+            with contextlib.redirect_stdout(sys.stderr):
+                async with anyio.create_task_group() as tg:
+                    tg.start_soon(
+                        self._client_loop, client_in, client_out, process.stdin
+                    )
+                    tg.start_soon(
+                        self._server_loop, process.stdout, client_out, process
+                    )
+                    tg.start_soon(self._forward_stderr, process.stderr, our_err)
             await process.wait()
             exit_code = process.returncode or 0
         self._finalize()

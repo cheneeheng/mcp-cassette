@@ -9,6 +9,7 @@ the MVP.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import re
@@ -16,7 +17,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TextIO
 from urllib.parse import urlsplit
 
 from .cassette import (
@@ -39,6 +40,7 @@ from .lint import (
     run_with_notes,
 )
 from .lint.engine import latest_tools
+from .matchers import MatcherError, load_matcher
 from .matching import Matcher
 from .record.checkpoint import DEFAULT_CHECKPOINT_INTERVAL
 from .record.proxy import StdioRecordingProxy
@@ -196,10 +198,13 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     srv.add_argument(
-        "--ordering",
-        choices=["per_method", "strict", "none"],
-        default="per_method",
-        help="Matching order discipline (default: per_method).",
+        "--matcher",
+        metavar="FILE",
+        help=(
+            "Your own Python file whose function match(request, recorded) decides "
+            "which recorded answer a request gets (default: the first unused answer "
+            "to an equal request)."
+        ),
     )
     srv.add_argument(
         "--on-unmatched",
@@ -210,13 +215,6 @@ def build_parser() -> argparse.ArgumentParser:
             "divergence report (default), or answer with an error and keep serving. "
             "Either way the run exits 3. Streamable HTTP always keeps serving."
         ),
-    )
-    srv.add_argument(
-        "--ignore-param",
-        action="append",
-        default=[],
-        metavar="POINTER",
-        help="JSON pointer excluded from matching (repeatable).",
     )
     srv.add_argument(
         "--rewrite-protocol-version",
@@ -712,11 +710,17 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         sys.stderr.write(f"mcp-cassette serve: {exc}\n")
         return 2
     config = MatchConfig(
-        ignore_params=args.ignore_param,
-        ordering=args.ordering,
+        matcher=args.matcher,
         on_unmatched=args.on_unmatched,
         rewrite_protocol_version=args.rewrite_protocol_version,
     )
+    try:
+        if args.matcher:
+            with _prints_to_stderr():
+                load_matcher(args.matcher)
+    except MatcherError as exc:
+        sys.stderr.write(f"mcp-cassette serve: {exc}\n")
+        return 2
     if cassette.transport == "http":
         return _cmd_serve_http(args, cassette, config, overlay, transform, appender)
     if args.url:
@@ -732,32 +736,39 @@ def _cmd_serve(args: argparse.Namespace) -> int:
                 "mcp-cassette serve --new-episodes: missing server command after --\n"
             )
             return 2
-        return _claimed(
-            args,
-            "serve",
-            "new_episodes",
-            lambda claim: NewEpisodesProxy(
-                cassette=cassette,
-                cassette_path=args.cassette,
-                server_cmd=server_cmd,
-                match=config,
-                report_path=args.report,
-                pace=pace,
-                request_transform=transform,
-                append_redactor=appender,
-                claim=claim,
-            ).run(),
-        )
 
-    server = ReplayServer(
-        cassette,
-        match=config,
-        faults=overlay,
-        report_path=args.report,
-        pace=pace,
-        request_transform=transform,
-    )
+        def collect(claim: ClaimFile | None) -> int:
+            with _prints_to_stderr():
+                proxy = NewEpisodesProxy(
+                    cassette=cassette,
+                    cassette_path=args.cassette,
+                    server_cmd=server_cmd,
+                    match=config,
+                    report_path=args.report,
+                    pace=pace,
+                    request_transform=transform,
+                    append_redactor=appender,
+                    claim=claim,
+                )
+            return proxy.run()
+
+        return _claimed(args, "serve", "new_episodes", collect)
+
+    with _prints_to_stderr():
+        server = ReplayServer(
+            cassette,
+            match=config,
+            faults=overlay,
+            report_path=args.report,
+            pace=pace,
+            request_transform=transform,
+        )
     return server.run()
+
+
+def _prints_to_stderr() -> contextlib.redirect_stdout[TextIO]:
+    """Keep what a matcher file prints while it loads off stdout, the agent's line."""
+    return contextlib.redirect_stdout(sys.stderr)
 
 
 def _replay_redaction(

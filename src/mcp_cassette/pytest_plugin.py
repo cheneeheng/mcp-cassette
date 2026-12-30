@@ -11,8 +11,14 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .cassette import MatchConfig, PaceConfig
-from .session import CassetteSession, Mode, _validate_mode, resolve_mode
+from .cassette import REMOVED_SETTINGS, MatchConfig, PaceConfig, removed_setting
+from .session import (
+    CassetteError,
+    CassetteSession,
+    Mode,
+    _validate_mode,
+    resolve_mode,
+)
 
 try:
     import pytest
@@ -30,6 +36,17 @@ if TYPE_CHECKING:
     from _pytest.runner import CallInfo
 
 _SANITIZE = re.compile(r"[^A-Za-z0-9_.-]+")
+_MARKER_NAMES = (
+    "mode",
+    "cassette",
+    "matcher",
+    "on_unmatched",
+    "rewrite_protocol_version",
+    "pace",
+    "pace_scale",
+    "pace_cap_ms",
+    "pii_packs",
+)
 
 
 def pytest_addoption(parser: Parser) -> None:
@@ -50,10 +67,21 @@ def pytest_configure(config: Config) -> None:
     """Register the ``mcp_cassette`` marker."""
     config.addinivalue_line(
         "markers",
-        "mcp_cassette(mode=, cassette=, ordering=, on_unmatched=, ignore_params=, "
-        "rewrite_protocol_version=, pace=, pace_scale=, pace_cap_ms=, pii_packs=): "
+        f"mcp_cassette({', '.join(f'{name}=' for name in _MARKER_NAMES)}): "
         "configure the mcp_cassette fixture.",
     )
+
+
+def _check_names(marker_kwargs: dict[str, Any]) -> None:
+    """Refuse a marker argument that nothing reads, removed or misspelled."""
+    for name in marker_kwargs:
+        if name in REMOVED_SETTINGS:
+            raise CassetteError(removed_setting(name))
+        if name not in _MARKER_NAMES:
+            raise CassetteError(
+                f"unknown mcp_cassette marker argument '{name}' "
+                f"(valid: {', '.join(_MARKER_NAMES)})"
+            )
 
 
 def _resolve_mode(marker_kwargs: dict[str, Any], config: Config) -> Mode:
@@ -86,10 +114,11 @@ def _cassette_path(request: FixtureRequest, marker_kwargs: dict[str, Any]) -> Pa
     return base / module / f"{node_name}.mcp.json"
 
 
-def _match_config(marker_kwargs: dict[str, Any]) -> MatchConfig:
+def _match_config(marker_kwargs: dict[str, Any], root: Path) -> MatchConfig:
+    matcher = marker_kwargs.get("matcher")
     return MatchConfig(
-        ignore_params=list(marker_kwargs.get("ignore_params", [])),
-        ordering=marker_kwargs.get("ordering", "per_method"),
+        # Against rootpath, as mcp_cassette_dir: the file is committed with the tests.
+        matcher=None if matcher is None else root / matcher,
         on_unmatched=marker_kwargs.get("on_unmatched", "stop"),
         rewrite_protocol_version=bool(
             marker_kwargs.get("rewrite_protocol_version", False)
@@ -131,13 +160,14 @@ if pytest is not None:  # pragma: no branch — pytest is always present in the 
         """
         marker = request.node.get_closest_marker("mcp_cassette")
         marker_kwargs: dict[str, Any] = dict(marker.kwargs) if marker else {}
+        _check_names(marker_kwargs)
         mode = _resolve_mode(marker_kwargs, request.config)
         cassette_path = _cassette_path(request, marker_kwargs)
         report_path = tmp_path / "mcp_cassette_report.json"
         session = CassetteSession(
             mode=mode,
             cassette_path=cassette_path,
-            match=_match_config(marker_kwargs),
+            match=_match_config(marker_kwargs, request.config.rootpath),
             pace=_pace_config(marker_kwargs),
             report_path=report_path,
             pii_packs=list(marker_kwargs.get("pii_packs", [])),

@@ -135,19 +135,22 @@ def test_parent_finalize_is_quiet_when_the_derived_session_is_clean(
     session.finalize()
 
 
-def test_match_flags_include_ignore_params_and_rewrite(tmp_path: Path) -> None:
+def test_match_flags_include_the_matchers_full_path_and_rewrite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The agent may start the replay server in another folder than the test's.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mine.py").write_text("def match(a, b): ...", encoding="utf-8")
     cassette = tmp_path / "c.mcp.json"
     cassette.write_text("{}", encoding="utf-8")
     session = CassetteSession(
         mode="once",
         cassette_path=cassette,
-        match=MatchConfig(
-            ignore_params=["/params/_nonce"], rewrite_protocol_version=True
-        ),
+        match=MatchConfig(matcher="mine.py", rewrite_protocol_version=True),
         report_path=tmp_path / "report.json",
     )
     cmd = session.server_command(["python", "server.py"])
-    assert cmd[cmd.index("--ignore-param") + 1] == "/params/_nonce"
+    assert cmd[cmd.index("--matcher") + 1] == str(tmp_path / "mine.py")
     assert "--rewrite-protocol-version" in cmd
 
 
