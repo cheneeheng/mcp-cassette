@@ -226,14 +226,16 @@ class HttpReplayServer:
             return
         self._finalized = True
         self._print_summaries()
+        self._matcher.print_matcher_answers()
+        report: dict[str, Any] = {"matcher_answers": self._matcher.matcher_answers}
         if self._new_recorder is not None and self._cassette_path is not None:
             result = self._new_recorder.append_to(self.cassette)
             result.save(self._cassette_path)
-            if self.report_path is not None:
-                write_report(self.report_path, {"messages": len(result.messages)})
-            return
+            report["messages"] = len(result.messages)
+        else:
+            report["misses"] = self._matcher.misses
         if self.report_path is not None:
-            write_report(self.report_path, {"misses": self._matcher.misses})
+            write_report(self.report_path, report)
 
     def _print_summaries(self) -> None:
         pending = self._tracker.pending_summaries()
@@ -309,7 +311,8 @@ class HttpReplayServer:
             return
         async with self._match_lock:
             exchange = self._matcher.find(
-                self._transform(obj) if self._transform else obj
+                self._transform(obj) if self._transform else obj,
+                build=self._fallthrough_url is None,
             )
             fault = self._injector.consult(method) if exchange is not None else None
         if exchange is None or exchange.response is None:

@@ -11,7 +11,8 @@
 `register_rule()` would be a public contract to keep semver-stable forever, and would make
 `lint` execute arbitrary third-party code on a supply-chain-security surface — the one
 place that is least appropriate. Regex packs cover the per-project need at a fraction of
-the API surface.
+the API surface. A [matcher](HT-12-write-a-matcher.md) is Python too, but it runs only in the
+tests of the person who wrote it, and a cassette cannot name one.
 
 Linting is an operation on a cassette *file*, so this task has **two doors, not three** —
 there is no pytest fixture surface. Write the pack once; both doors read the same file.

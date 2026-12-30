@@ -1,5 +1,5 @@
-"""Command-line interface: ``record``, ``serve``, ``check``, ``inspect``, ``diff``,
-``lint``.
+"""Command-line interface: ``record``, ``serve``, ``check``, ``check-matcher``,
+``inspect``, ``diff``, ``lint``.
 
 A near-zero-dependency argparse tree. The full subcommand and flag surface is registered
 so ``--help`` shows the intended interface; every subcommand is a real implementation at
@@ -9,6 +9,7 @@ the MVP.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import re
@@ -16,7 +17,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TextIO
 from urllib.parse import urlsplit
 
 from .cassette import (
@@ -39,6 +40,7 @@ from .lint import (
     run_with_notes,
 )
 from .lint.engine import latest_tools
+from .matchers import MatcherError, call_text, check_matcher, load_matcher
 from .matching import Matcher
 from .record.checkpoint import DEFAULT_CHECKPOINT_INTERVAL
 from .record.proxy import StdioRecordingProxy
@@ -196,10 +198,13 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     srv.add_argument(
-        "--ordering",
-        choices=["per_method", "strict", "none"],
-        default="per_method",
-        help="Matching order discipline (default: per_method).",
+        "--matcher",
+        metavar="FILE",
+        help=(
+            "Your own Python file whose function match(request, recorded) decides "
+            "which recorded answer a request gets (default: the first unused answer "
+            "to an equal request)."
+        ),
     )
     srv.add_argument(
         "--on-unmatched",
@@ -210,13 +215,6 @@ def build_parser() -> argparse.ArgumentParser:
             "divergence report (default), or answer with an error and keep serving. "
             "Either way the run exits 3. Streamable HTTP always keeps serving."
         ),
-    )
-    srv.add_argument(
-        "--ignore-param",
-        action="append",
-        default=[],
-        metavar="POINTER",
-        help="JSON pointer excluded from matching (repeatable).",
     )
     srv.add_argument(
         "--rewrite-protocol-version",
@@ -341,6 +339,22 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     chk.epilog = "Pass the server command after a -- separator: -- CMD [ARGS...]."
+
+    chm = sub.add_parser(
+        "check-matcher",
+        help="Try your matcher on a cassette, without the server (exit 5 on a wrong "
+        "answer).",
+        description=(
+            "Hide each recorded tool call that the matcher covers, ask the matcher for "
+            "it, and compare its answer with the recorded one. Exit 0 without a "
+            "difference, 5 with one, 2 when a file cannot be used or the matcher "
+            "fails. It cannot find a matcher that answers where it should give none."
+        ),
+    )
+    chm.add_argument("cassette", help="The recording the matcher is for.")
+    chm.add_argument(
+        "--matcher", metavar="FILE", required=True, help="Your matcher file."
+    )
 
     dif = sub.add_parser(
         "diff",
@@ -506,6 +520,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_inspect(args)
     if args.command == "check":
         return _cmd_check(args)
+    if args.command == "check-matcher":
+        return _cmd_check_matcher(args)
     if args.command == "diff":
         return _cmd_diff(args)
     if args.command == "lint":
@@ -712,11 +728,17 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         sys.stderr.write(f"mcp-cassette serve: {exc}\n")
         return 2
     config = MatchConfig(
-        ignore_params=args.ignore_param,
-        ordering=args.ordering,
+        matcher=args.matcher,
         on_unmatched=args.on_unmatched,
         rewrite_protocol_version=args.rewrite_protocol_version,
     )
+    try:
+        if args.matcher:
+            with _prints_to_stderr():
+                load_matcher(args.matcher)
+    except MatcherError as exc:
+        sys.stderr.write(f"mcp-cassette serve: {exc}\n")
+        return 2
     if cassette.transport == "http":
         return _cmd_serve_http(args, cassette, config, overlay, transform, appender)
     if args.url:
@@ -732,32 +754,39 @@ def _cmd_serve(args: argparse.Namespace) -> int:
                 "mcp-cassette serve --new-episodes: missing server command after --\n"
             )
             return 2
-        return _claimed(
-            args,
-            "serve",
-            "new_episodes",
-            lambda claim: NewEpisodesProxy(
-                cassette=cassette,
-                cassette_path=args.cassette,
-                server_cmd=server_cmd,
-                match=config,
-                report_path=args.report,
-                pace=pace,
-                request_transform=transform,
-                append_redactor=appender,
-                claim=claim,
-            ).run(),
-        )
 
-    server = ReplayServer(
-        cassette,
-        match=config,
-        faults=overlay,
-        report_path=args.report,
-        pace=pace,
-        request_transform=transform,
-    )
+        def collect(claim: ClaimFile | None) -> int:
+            with _prints_to_stderr():
+                proxy = NewEpisodesProxy(
+                    cassette=cassette,
+                    cassette_path=args.cassette,
+                    server_cmd=server_cmd,
+                    match=config,
+                    report_path=args.report,
+                    pace=pace,
+                    request_transform=transform,
+                    append_redactor=appender,
+                    claim=claim,
+                )
+            return proxy.run()
+
+        return _claimed(args, "serve", "new_episodes", collect)
+
+    with _prints_to_stderr():
+        server = ReplayServer(
+            cassette,
+            match=config,
+            faults=overlay,
+            report_path=args.report,
+            pace=pace,
+            request_transform=transform,
+        )
     return server.run()
+
+
+def _prints_to_stderr() -> contextlib.redirect_stdout[TextIO]:
+    """Keep what a matcher file prints while it loads off stdout, the agent's line."""
+    return contextlib.redirect_stdout(sys.stderr)
 
 
 def _replay_redaction(
@@ -1095,6 +1124,44 @@ def _cmd_check(args: argparse.Namespace) -> int:
         tools_only=True,
     )
     return 5
+
+
+def _cmd_check_matcher(args: argparse.Namespace) -> int:
+    try:
+        calls = Matcher(Cassette.load(args.cassette)).recorded_calls()
+        with _prints_to_stderr():
+            matcher = load_matcher(args.matcher)
+            checks = check_matcher(calls, matcher)
+    except _LOAD_ERRORS as exc:  # MatcherError is a ValueError
+        sys.stderr.write(f"mcp-cassette check-matcher: {exc}\n")
+        return 2
+    for check in checks:
+        print(f"{check.verdict:<9}  message {check.call.seq}  {call_text(check.call)}")
+        for line in (check.reason or check.diff).splitlines():
+            print(f"    {line}")
+    tools = [call for call in calls if call.tool is not None]
+    count = Counter(check.verdict for check in checks)
+    print(
+        f"{len(tools)} tool calls, {len(checks)} covered: {count['same']} same, "
+        f"{count['differs']} differ, {count['no answer']} no answer, "
+        f"{count['failed']} failed"
+    )
+    gaps = [(call, gap) for call in tools if (gap := matcher.gap(call))]
+    if gaps:
+        names = {f"{c.tool}" if gap == "it" else f"{c.tool} ({gap})" for c, gap in gaps}
+        print(f"{len(gaps)} not covered: {', '.join(sorted(names))}")
+    unknown = [c.tool or "" for c in tools if c.result is None and not matcher.gap(c)]
+    if unknown:
+        names = set(unknown)
+        print(f"{len(unknown)} without a recorded result: {', '.join(sorted(names))}")
+    if not count["same"] + count["differs"] + count["failed"]:
+        print(
+            "Nothing could be compared. Collect more runs into the recording "
+            "(mode new_episodes), so that some calls overlap."
+        )
+    if count["failed"]:
+        return 2
+    return 5 if count["differs"] else 0
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:

@@ -1,4 +1,4 @@
-"""Replay tests (ITER_02 §04): round-trip, ordering, ignore_params, misses."""
+"""Replay tests (ITER_02 §04): round-trip, recorded order, misses."""
 
 from __future__ import annotations
 
@@ -80,30 +80,6 @@ def test_per_method_queue_consumption(tmp_path: Path) -> None:
     assert second["result"]["structuredContent"]["result"] == 2
 
 
-def test_ignore_params_still_matches(tmp_path: Path) -> None:
-    cassette = tmp_path / "demo.json"
-    recorded_msgs = [*initialize_sequence(), tool_call(2, "echo", {"text": "hi"})]
-    _record(cassette, recorded_msgs)
-
-    # client varies an ignored field; matching must still succeed
-    varied = [
-        *initialize_sequence(),
-        {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {"name": "echo", "arguments": {"text": "hi"}, "_nonce": "xyz"},
-        },
-    ]
-    replayed = run_session(
-        _serve_cmd(cassette, "--ignore-param", "/params/_nonce"), varied
-    )
-    resp = replayed.response_for(2)
-    assert resp is not None
-    assert "error" not in resp
-    assert replayed.returncode == 0
-
-
 def test_unmatched_request_errors_and_exits_3(tmp_path: Path) -> None:
     cassette = tmp_path / "demo.json"
     _record(cassette, [*initialize_sequence(), tool_call(2, "echo", {"text": "hi"})])
@@ -126,7 +102,8 @@ def test_strict_ordering_replays_a_real_recording(tmp_path: Path) -> None:
     ]
     _record(cassette, messages)
 
-    replayed = run_session(_serve_cmd(cassette, "--ordering", "strict"), messages)
+    strict = Path(__file__).parents[1] / "matchers" / "strict.py"
+    replayed = run_session(_serve_cmd(cassette, "--matcher", str(strict)), messages)
 
     assert replayed.returncode == 0, replayed.stderr
     for msg_id in (2, 3):

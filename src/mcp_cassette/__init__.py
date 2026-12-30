@@ -30,6 +30,7 @@ from .lint import (
     ProjectLintConfig,
 )
 from .lint import run as lint_cassette
+from .matchers import MatcherError, MatchRequest, RecordedCall, exact
 from .record.proxy import StdioRecordingProxy
 from .replay.server import ReplayServer
 from .session import (
@@ -54,6 +55,8 @@ __all__ = [
     "LintFinding",
     "LintReport",
     "MatchConfig",
+    "MatchRequest",
+    "MatcherError",
     "Message",
     "Mode",
     "PackRef",
@@ -61,6 +64,7 @@ __all__ = [
     "PatternRule",
     "PatternSet",
     "ProjectLintConfig",
+    "RecordedCall",
     "RedactionManifest",
     "RedactionRule",
     "ReplayServer",
@@ -69,6 +73,7 @@ __all__ = [
     "UnsupportedFormatVersion",
     "__version__",
     "diff_cassettes",
+    "exact",
     "lint_cassette",
     "resolve_mode",
     "use_cassette",

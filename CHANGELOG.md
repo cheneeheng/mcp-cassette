@@ -9,12 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Matchers: one Python function of yours decides which recorded answer a request gets. It can
+  pick a recorded answer, build one from several, or say why there is none, so a recording
+  keeps working when the agent asks for the same things in another way. Name the file with
+  `@pytest.mark.mcp_cassette(matcher=...)`, `MatchConfig(matcher=...)` or
+  `serve --matcher FILE`, over stdio and Streamable HTTP. Each answer that is not an exact
+  match is named at the end of the run and in the session report as `matcher_answers`.
+  `MatchRequest`, `RecordedCall`, `exact` and `MatcherError` are exported for it.
+- `mcp-cassette check-matcher CASSETTE --matcher FILE` compares a matcher's answers with the
+  recorded ones, without the server. Exit `5` when one differs, `2` when the matcher fails.
+- Two example matchers to copy, for `@modelcontextprotocol/server-filesystem` 2.6.0 and
+  `@modelcontextprotocol/server-memory` 2.2.4, in `examples/matchers/`.
+- Guide chapter HT-12, with a prompt with which a coding agent writes a matcher.
 - A troubleshooting row for a replay in which Claude Code has no tools: it can pick the
   newer MCP protocol in replay although the session was recorded in the older one. Setting
   `MCP_PROTOCOL_NEGOTIATION=legacy` for the recording and every replay avoids it.
 
+### Removed
+
+- **Breaking:** the settings that a matcher replaces, with no transition. Using one is an
+  error. Recordings are not affected, nor are tests that set none of these.
+  [HT-12.8](docs/guide/how-to/HT-12-write-a-matcher.md#ht-128-what-breaks-for-a-user-of-050)
+  has the old line beside the new one.
+  - `ordering="strict"` and `ordering="none"` in the marker and in `MatchConfig`, and
+    `serve --ordering`: use the short matchers in HT-12.5.
+  - `ignore_params` in the marker and in `MatchConfig`, and `serve --ignore-param`: use a
+    matcher that leaves the argument out, for each tool that has it.
+  - `MatchConfig(match_on=...)`: use a matcher. Leaving out arguments that nobody knows in
+    advance is no longer possible.
+
 ### Changed
 
+- **Breaking:** an unknown keyword in the marker fails the test at setup, and an unknown field
+  in `MatchConfig` is a `ValidationError`. Both name the mistake and were ignored before.
+- The comparison of a miss shows every field that differs.
 - The README says that the macOS jobs in CI no longer block a merge, so a merged change may
   not have run on macOS.
 

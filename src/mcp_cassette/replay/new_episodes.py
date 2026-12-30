@@ -13,7 +13,9 @@ relative to intercepted responses is not guaranteed.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import sys
 from typing import Any
 
 import anyio
@@ -107,10 +109,16 @@ class NewEpisodesProxy:
             client_in = stdin_stream()
             client_out = stdout_stream()
             our_err = stderr_stream()
-            async with anyio.create_task_group() as tg:
-                tg.start_soon(self._client_loop, client_in, client_out, process.stdin)
-                tg.start_soon(self._server_loop, process.stdout, client_out, process)
-                tg.start_soon(self._forward_stderr, process.stderr, our_err)
+            # What a matcher prints must not reach client_out, the line to the agent.
+            with contextlib.redirect_stdout(sys.stderr):
+                async with anyio.create_task_group() as tg:
+                    tg.start_soon(
+                        self._client_loop, client_in, client_out, process.stdin
+                    )
+                    tg.start_soon(
+                        self._server_loop, process.stdout, client_out, process
+                    )
+                    tg.start_soon(self._forward_stderr, process.stderr, our_err)
             await process.wait()
             exit_code = process.returncode or 0
         self._finalize()
@@ -132,7 +140,7 @@ class NewEpisodesProxy:
             obj = _decode(line)
             if obj is not None and _is_replayable_request(obj):
                 exchange = self._matcher.find(
-                    self._transform(obj) if self._transform else obj
+                    self._transform(obj) if self._transform else obj, build=False
                 )
                 if exchange is not None and exchange.response is not None:
                     await self._replay(obj, exchange, client_out)
@@ -180,8 +188,13 @@ class NewEpisodesProxy:
     def _finalize(self) -> None:
         result = self._recorder.append_to(self.cassette)
         result.save(self.cassette_path)
+        self._matcher.print_matcher_answers()
         if self.report_path is not None:
-            write_report(self.report_path, {"messages": len(result.messages)})
+            report = {
+                "messages": len(result.messages),
+                "matcher_answers": self._matcher.matcher_answers,
+            }
+            write_report(self.report_path, report)
         if self.claim is not None:
             self.claim.release()
 

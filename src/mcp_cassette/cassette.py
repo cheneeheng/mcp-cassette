@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 FORMAT_VERSION = 3
 """Current on-disk cassette format version. Bumped only on breaking schema changes.
@@ -33,7 +33,6 @@ MessageKind = Literal["request", "response", "notification", "raw", "unclassifie
 SaltMode = Literal["stable", "env"]
 Transport = Literal["stdio", "http"]
 Channel = Literal["post", "get"]
-Ordering = Literal["per_method", "strict", "none"]
 FaultType = Literal["delay", "timeout", "error", "malformed", "disconnect"]
 MalformedStrategy = Literal["truncate", "not_json", "wrong_id"]
 
@@ -215,8 +214,25 @@ class Cassette(BaseModel):
             raise
 
 
+REMOVED_SETTINGS = ("ignore_params", "ordering", "match_on")
+"""Comparing settings of 0.5.0, refused by name so that nobody's is ignored."""
+
+
+def removed_setting(name: str) -> str:
+    """The error text for a setting in :data:`REMOVED_SETTINGS`."""
+    return (
+        f"{name} was removed in 0.6.0, write a matcher: "
+        "https://github.com/cheneeheng/mcp-cassette/blob/main/docs/guide/how-to/"
+        "HT-12-write-a-matcher.md"
+    )
+
+
 class MatchConfig(BaseModel):
     """How incoming replay requests are matched against recorded messages.
+
+    ``matcher`` is the path of a Python file whose function ``match`` decides which
+    recorded answer a request gets. Without one, a request gets the first unused answer
+    to an equal request (:func:`~mcp_cassette.exact`).
 
     ``on_unmatched`` decides what stdio replay does at a request the cassette has no
     answer for: ``stop`` (default) answers it with an error and ends the run there,
@@ -225,11 +241,19 @@ class MatchConfig(BaseModel):
     transport always behaves as ``error``.
     """
 
-    match_on: list[str] = Field(default_factory=lambda: ["method", "params"])
-    ignore_params: list[str] = Field(default_factory=list)
-    ordering: Ordering = "per_method"
+    model_config = ConfigDict(extra="forbid")
+
+    matcher: str | Path | None = None
     on_unmatched: Literal["stop", "error"] = "stop"
     rewrite_protocol_version: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_removed(cls, data: Any) -> Any:
+        for name in REMOVED_SETTINGS:
+            if isinstance(data, dict) and name in data:
+                raise ValueError(removed_setting(name))
+        return data
 
 
 class PaceConfig(BaseModel):

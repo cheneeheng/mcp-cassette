@@ -35,6 +35,7 @@ from ..cassette import (
     PaceConfig,
     UnsupportedFormatVersion,
 )
+from ..matchers import MatcherError, load_matcher
 from ..matching import Divergence
 from ..redaction.redactor import Redactor
 from ..redaction.replay import RequestTransform, append_redactor, replay_transform
@@ -264,6 +265,21 @@ async def use_cassette_async(
             tmp_dir.cleanup()
 
 
+def _usable(match: MatchConfig) -> MatchConfig:
+    """Check the matcher file and make its path absolute.
+
+    Absolute, because the agent may start the replay server in another folder.
+    """
+    if match.matcher is None:
+        return match
+    path = Path(match.matcher).absolute()
+    try:
+        load_matcher(path)
+    except MatcherError as exc:
+        raise CassetteError(str(exc)) from exc
+    return match.model_copy(update={"matcher": path})
+
+
 class CassetteSession:
     """Resolves record/replay behavior and builds the server command for one test."""
 
@@ -294,10 +310,14 @@ class CassetteSession:
                 recorded manifest at replay.
             node_id: The pytest node id, recorded in the write claim so a conflict
                 names the test holding it.
+
+        Raises:
+            CassetteError: If ``match`` names a matcher file that cannot be used.
+                In every mode, so that a wrong path does not wait for the second run.
         """
         self.mode = mode
         self.cassette_path = cassette_path
-        self.match = match or MatchConfig()
+        self.match = _usable(match or MatchConfig())
         self.faults = faults
         self.pace = pace
         self.pii_packs = [str(pack) for pack in pii_packs or []]
@@ -831,14 +851,9 @@ class CassetteSession:
         ]
 
     def _match_flags(self) -> list[str]:
-        flags = [
-            "--ordering",
-            self.match.ordering,
-            "--on-unmatched",
-            self.match.on_unmatched,
-        ]
-        for ptr in self.match.ignore_params:
-            flags += ["--ignore-param", ptr]
+        flags = ["--on-unmatched", self.match.on_unmatched]
+        if self.match.matcher is not None:
+            flags += ["--matcher", str(self.match.matcher)]
         if self.match.rewrite_protocol_version:
             flags.append("--rewrite-protocol-version")
         return flags

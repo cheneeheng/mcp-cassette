@@ -266,7 +266,22 @@ def test_fault_overlay_round_trip(tmp_path: Path) -> None:
 
 def test_match_config_defaults() -> None:
     cfg = MatchConfig()
-    assert cfg.match_on == ["method", "params"]
-    assert cfg.ordering == "per_method"
+    assert cfg.matcher is None
     assert cfg.on_unmatched == "stop"
     assert cfg.rewrite_protocol_version is False
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("ordering", "strict"), ("ignore_params", ["/x"]), ("match_on", ["method"])],
+)
+def test_a_removed_setting_is_refused_and_names_the_matcher(
+    name: str, value: object
+) -> None:
+    with pytest.raises(ValueError, match=f"{name} was removed in 0.6.0, write a m"):
+        MatchConfig(**{name: value})  # type: ignore[arg-type]
+
+
+def test_a_misspelled_setting_is_refused() -> None:
+    with pytest.raises(ValueError, match="on_unmached"):
+        MatchConfig(on_unmached="error")  # type: ignore[call-arg]

@@ -208,27 +208,19 @@ plain `uv run pytest` (replay) passes.
 ### Matching
 
 The JSON-RPC `id` is never matched on; the replay server re-stamps the client's `id` onto
-the recorded response. Matching is structural over the parsed JSON, and by default
-compares `method` and `params`.
+the recorded response. Matching is structural over the parsed JSON and compares `method`
+and `params`, without `params._meta`.
 
-| `ordering` | Behaviour |
-|---|---|
-| `per_method` (default) | Earliest unconsumed exchange with an equal key wins. |
-| `strict` | The next unconsumed exchange must match, or the request is a miss. |
-| `none` | Any matching exchange answers, unlimited times, in any order. |
+A request gets the first recorded answer to an equal request that is not used up yet.
+Different requests may come in any order. The same request sent twice gets its two recorded
+answers in recorded order, and a third time it is a miss.
 
-Under `per_method` the chosen exchange is marked consumed, so repeat calls to the same
-method replay in the order they were recorded.
-
-Same three settings, three spellings:
+Two settings change this, each with three spellings:
 
 | Setting | Fixture marker | Library | CLI |
 |---|---|---|---|
-| ordering | `ordering="strict"` | `MatchConfig(ordering="strict")` | `--ordering strict` |
-| ignore a field | `ignore_params=[...]` | `MatchConfig(ignore_params=[...])` | `--ignore-param PTR` |
-| accept client protocol | `rewrite_protocol_version=True` | same keyword | `--rewrite-protocol-version` |
-
-`ignore_params` entries are JSON pointers into the request object.
+| your own function that picks or builds the answer ([HT-12](HT-12-write-a-matcher.md)) | `matcher="files.py"` | `MatchConfig(matcher="files.py")` | `--matcher files.py` |
+| accept client protocol | `rewrite_protocol_version=True` | `MatchConfig(rewrite_protocol_version=True)` | `--rewrite-protocol-version` |
 
 ### What failure looks like
 
@@ -261,6 +253,8 @@ own timeout, and the shutdown summary names the request still pending.
   keyword.
 - [OP-05. Runbook: replay misses](../operations/OP-05-runbook-replay-misses.md) — when a
   replay misses in CI.
+- [HT-12. Write a matcher for your server](HT-12-write-a-matcher.md): when the agent asks for
+  the same things in another way.
 
 ---
 
