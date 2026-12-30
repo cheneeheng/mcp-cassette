@@ -1,0 +1,1658 @@
+{
+  "format_version": 3,
+  "recorded_at": "2026-12-27T23:22:49.378540Z",
+  "transport": "stdio",
+  "server_url": null,
+  "session_id": null,
+  "protocol_version": "2025-11-25",
+  "server_info": {
+    "name": "memory-server",
+    "version": "2.2.4"
+  },
+  "redaction": {
+    "profile": null,
+    "backends": [
+      "structural",
+      "regex-pii"
+    ],
+    "packs": [
+      {
+        "id": "common",
+        "path": "builtin:common",
+        "sha256": "d5ba9d03de2178ec019813889984e09cb940724646eb7ca4250341808a783134"
+      }
+    ],
+    "rule_ids": [
+      "common/email",
+      "common/phone-e164",
+      "common/ipv4",
+      "common/ipv6",
+      "common/us-ssn",
+      "common/iban",
+      "common/payment-card",
+      "common/aws-access-key-id",
+      "common/pem-private-key",
+      "common/jwt"
+    ],
+    "salt_mode": "stable",
+    "applied_at": "2026-12-27T23:22:49.378540Z"
+  },
+  "messages": [
+    {
+      "seq": 0,
+      "t_offset_ms": 733,
+      "sender": "client",
+      "kind": "request",
+      "method": "initialize",
+      "msg_id": 1,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "example-agent",
+            "version": "1.0"
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 1,
+      "t_offset_ms": 23422,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 1,
+      "payload": {
+        "result": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            },
+            "resources": {
+              "listChanged": true,
+              "subscribe": true
+            }
+          },
+          "serverInfo": {
+            "name": "memory-server",
+            "version": "2.2.4"
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 2,
+      "t_offset_ms": 23422,
+      "sender": "client",
+      "kind": "notification",
+      "method": "notifications/initialized",
+      "msg_id": null,
+      "payload": {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 3,
+      "t_offset_ms": 23422,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/list",
+      "msg_id": 2,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list",
+        "params": {}
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 4,
+      "t_offset_ms": 23515,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 2,
+      "payload": {
+        "result": {
+          "tools": [
+            {
+              "name": "create_entities",
+              "title": "Create Entities",
+              "description": "Create multiple new entities in the knowledge graph. An entity whose name already exists, or repeats an earlier entity in the same call, is skipped and its observations are not added; the result lists the skipped names in `skipped`. Use add_observations to add observations to an existing entity.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "entities": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "The name of the entity"
+                        },
+                        "entityType": {
+                          "type": "string",
+                          "description": "The type of the entity"
+                        },
+                        "observations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "An array of observation contents associated with the entity"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ]
+                    },
+                    "description": "The entities to create, each with a name unique in the graph"
+                  }
+                },
+                "required": [
+                  "entities"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "entities": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "The name of the entity"
+                        },
+                        "entityType": {
+                          "type": "string",
+                          "description": "The type of the entity"
+                        },
+                        "observations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "An array of observation contents associated with the entity"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "skipped": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "entities"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "create_relations",
+              "title": "Create Relations",
+              "description": "Create multiple new relations between entities in the knowledge graph. Relations should be in active voice. A relation already in the graph, or that repeats an earlier relation in the same call, is skipped; the result lists the skipped relations in `skipped`.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "relations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation starts"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation ends"
+                        },
+                        "relationType": {
+                          "type": "string",
+                          "description": "The type of the relation"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ]
+                    },
+                    "description": "The relations to create. Both ends must name existing entities; a relation already in the graph is not added again"
+                  }
+                },
+                "required": [
+                  "relations"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "relations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation starts"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation ends"
+                        },
+                        "relationType": {
+                          "type": "string",
+                          "description": "The type of the relation"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "skipped": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation starts"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation ends"
+                        },
+                        "relationType": {
+                          "type": "string",
+                          "description": "The type of the relation"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "relations"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "add_observations",
+              "title": "Add Observations",
+              "description": "Add new observations to existing entities in the knowledge graph. If any entity named in the call does not exist, the whole call fails and nothing in it is saved, not even the observations for entities that do exist.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "observations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "entityName": {
+                          "type": "string",
+                          "description": "The name of the entity to add the observations to"
+                        },
+                        "contents": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "An array of observation contents to add"
+                        }
+                      },
+                      "required": [
+                        "entityName",
+                        "contents"
+                      ]
+                    },
+                    "description": "The observations to add, grouped by entity. Each entity must already exist; an observation it already has is not added again"
+                  }
+                },
+                "required": [
+                  "observations"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "entityName": {
+                          "type": "string"
+                        },
+                        "addedObservations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "entityName",
+                        "addedObservations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "results"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "delete_entities",
+              "title": "Delete Entities",
+              "description": "Delete whole entities from the knowledge graph, together with every relation that points to or from them and all their observations. Use it only to remove an entity entirely; to remove a link between two entities and keep both, use delete_relations, and to remove facts from an entity, use delete_observations. Cannot be undone.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "entityNames": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "An array of entity names to delete"
+                  }
+                },
+                "required": [
+                  "entityNames"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "success": {
+                    "type": "boolean"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "success",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "delete_observations",
+              "title": "Delete Observations",
+              "description": "Delete specific observations from entities in the knowledge graph",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "deletions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "entityName": {
+                          "type": "string",
+                          "description": "The name of the entity containing the observations"
+                        },
+                        "observations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "An array of observations to delete"
+                        }
+                      },
+                      "required": [
+                        "entityName",
+                        "observations"
+                      ]
+                    },
+                    "description": "The observations to delete, grouped by entity, each matched by its exact text"
+                  }
+                },
+                "required": [
+                  "deletions"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "success": {
+                    "type": "boolean"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "success",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "delete_relations",
+              "title": "Delete Relations",
+              "description": "Delete specific relations (from, to, relationType) from the knowledge graph and keep the entities they connect. Each relation must match an existing one exactly on all three fields; if unsure, call open_nodes (or search_nodes) first to read the stored relationType. Use it to remove a link between two entities; to remove an entity itself, use delete_entities. Cannot be undone.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "relations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation starts"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation ends"
+                        },
+                        "relationType": {
+                          "type": "string",
+                          "description": "The type of the relation"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ]
+                    },
+                    "description": "An array of relations to delete"
+                  }
+                },
+                "required": [
+                  "relations"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "success": {
+                    "type": "boolean"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "success",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "read_graph",
+              "title": "Read Graph",
+              "description": "Read the knowledge graph. Without options it returns every entity, observation and relation, so the result grows with the graph. Pass entityTypes to filter by type, or observationLimit: 0 for a cheap overview (counts instead of observations) to follow with open_nodes. Prefer search_nodes to find entities by keyword and open_nodes to read entities whose names you know.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "entityTypes": {
+                    "description": "Return only entities whose entityType is one of these (exact match), and only the relations that touch one of them. Omit to return every entity.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "entities": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "The name of the entity"
+                        },
+                        "entityType": {
+                          "type": "string",
+                          "description": "The type of the entity"
+                        },
+                        "observations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "An array of observation contents associated with the entity"
+                        },
+                        "observationCount": {
+                          "description": "How many observations the entity holds in total; present only when observationLimit was given",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "relations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation starts"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation ends"
+                        },
+                        "relationType": {
+                          "type": "string",
+                          "description": "The type of the relation"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "entities",
+                  "relations"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "search_nodes",
+              "title": "Search Nodes",
+              "description": "Search the knowledge graph for entities whose name, type or observations contain the query (case-insensitive). Use this when you have a keyword, a topic or part of a name but not the exact entity names. Prefer open_nodes when you already know the exact names, and use read_graph only when you need the whole graph. Returns the matching entities and every relation that touches one of them.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "The search query to match against entity names, types, and observation content"
+                  },
+                  "limit": {
+                    "description": "Return at most this many matching entities (the first matches, in stored order), with the relations that touch them. Omit to return every match.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "query"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "entities": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "The name of the entity"
+                        },
+                        "entityType": {
+                          "type": "string",
+                          "description": "The type of the entity"
+                        },
+                        "observations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "An array of observation contents associated with the entity"
+                        },
+                        "observationCount": {
+                          "description": "How many observations the entity holds in total; present only when observationLimit was given",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "relations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation starts"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation ends"
+                        },
+                        "relationType": {
+                          "type": "string",
+                          "description": "The type of the relation"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "entities",
+                  "relations"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "open_nodes",
+              "title": "Open Nodes",
+              "description": "Retrieve specific entities by their exact names, with every relation that touches one of them. Use this when you already know the names (from the conversation, or from an earlier search_nodes or read_graph result); it is the cheapest way to read entities you can name. Prefer search_nodes when you only have a keyword or part of a name. Names that do not exist are skipped.",
+              "inputSchema": {
+                "type": "object",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "An array of entity names to retrieve"
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "names"
+                ]
+              },
+              "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              },
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "entities": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "The name of the entity"
+                        },
+                        "entityType": {
+                          "type": "string",
+                          "description": "The type of the entity"
+                        },
+                        "observations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "An array of observation contents associated with the entity"
+                        },
+                        "observationCount": {
+                          "description": "How many observations the entity holds in total; present only when observationLimit was given",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "relations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation starts"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The name of the entity where the relation ends"
+                        },
+                        "relationType": {
+                          "type": "string",
+                          "description": "The type of the relation"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "entities",
+                  "relations"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 2
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 5,
+      "t_offset_ms": 23608,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 3,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "search_nodes",
+          "arguments": {
+            "query": "order"
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 6,
+      "t_offset_ms": 23656,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 3,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"order-1001\",\n      \"entityType\": \"order\",\n      \"observations\": [\n        \"2 pieces of the lamp Dune\",\n        \"sent on 3 March\"\n      ]\n    },\n    {\n      \"name\": \"order-1002\",\n      \"entityType\": \"order\",\n      \"observations\": [\n        \"1 piece of the shelf Fjord\",\n        \"waits for the shelf\"\n      ]\n    },\n    {\n      \"name\": \"back-office\",\n      \"entityType\": \"team\",\n      \"observations\": [\n        \"orders new stock\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1001\",\n      \"to\": \"lamp-dune\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"order-1002\",\n      \"to\": \"shelf-fjord\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"shelf-fjord\",\n      \"to\": \"back-office\",\n      \"relationType\": \"is ordered by\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "order-1001",
+                "entityType": "order",
+                "observations": [
+                  "2 pieces of the lamp Dune",
+                  "sent on 3 March"
+                ]
+              },
+              {
+                "name": "order-1002",
+                "entityType": "order",
+                "observations": [
+                  "1 piece of the shelf Fjord",
+                  "waits for the shelf"
+                ]
+              },
+              {
+                "name": "back-office",
+                "entityType": "team",
+                "observations": [
+                  "orders new stock"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1001",
+                "to": "lamp-dune",
+                "relationType": "is for"
+              },
+              {
+                "from": "order-1002",
+                "to": "shelf-fjord",
+                "relationType": "is for"
+              },
+              {
+                "from": "shelf-fjord",
+                "to": "back-office",
+                "relationType": "is ordered by"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 3
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 7,
+      "t_offset_ms": 23672,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 4,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "search_nodes",
+          "arguments": {
+            "query": "stock"
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 8,
+      "t_offset_ms": 23672,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 4,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"lamp-dune\",\n      \"entityType\": \"product\",\n      \"observations\": [\n        \"price: 39\",\n        \"in stock: 12\"\n      ]\n    },\n    {\n      \"name\": \"shelf-fjord\",\n      \"entityType\": \"product\",\n      \"observations\": [\n        \"price: 129\",\n        \"in stock: 0\"\n      ]\n    },\n    {\n      \"name\": \"back-office\",\n      \"entityType\": \"team\",\n      \"observations\": [\n        \"orders new stock\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1001\",\n      \"to\": \"lamp-dune\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"order-1002\",\n      \"to\": \"shelf-fjord\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"shelf-fjord\",\n      \"to\": \"back-office\",\n      \"relationType\": \"is ordered by\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "lamp-dune",
+                "entityType": "product",
+                "observations": [
+                  "price: 39",
+                  "in stock: 12"
+                ]
+              },
+              {
+                "name": "shelf-fjord",
+                "entityType": "product",
+                "observations": [
+                  "price: 129",
+                  "in stock: 0"
+                ]
+              },
+              {
+                "name": "back-office",
+                "entityType": "team",
+                "observations": [
+                  "orders new stock"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1001",
+                "to": "lamp-dune",
+                "relationType": "is for"
+              },
+              {
+                "from": "order-1002",
+                "to": "shelf-fjord",
+                "relationType": "is for"
+              },
+              {
+                "from": "shelf-fjord",
+                "to": "back-office",
+                "relationType": "is ordered by"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 4
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 9,
+      "t_offset_ms": 23687,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 5,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "search_nodes",
+          "arguments": {
+            "query": "shelf"
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 10,
+      "t_offset_ms": 23703,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 5,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"order-1002\",\n      \"entityType\": \"order\",\n      \"observations\": [\n        \"1 piece of the shelf Fjord\",\n        \"waits for the shelf\"\n      ]\n    },\n    {\n      \"name\": \"shelf-fjord\",\n      \"entityType\": \"product\",\n      \"observations\": [\n        \"price: 129\",\n        \"in stock: 0\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1002\",\n      \"to\": \"shelf-fjord\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"shelf-fjord\",\n      \"to\": \"back-office\",\n      \"relationType\": \"is ordered by\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "order-1002",
+                "entityType": "order",
+                "observations": [
+                  "1 piece of the shelf Fjord",
+                  "waits for the shelf"
+                ]
+              },
+              {
+                "name": "shelf-fjord",
+                "entityType": "product",
+                "observations": [
+                  "price: 129",
+                  "in stock: 0"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1002",
+                "to": "shelf-fjord",
+                "relationType": "is for"
+              },
+              {
+                "from": "shelf-fjord",
+                "to": "back-office",
+                "relationType": "is ordered by"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 5
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 11,
+      "t_offset_ms": 23703,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 6,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "open_nodes",
+          "arguments": {
+            "names": [
+              "order-1002",
+              "shelf-fjord"
+            ]
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 12,
+      "t_offset_ms": 23733,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 6,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"order-1002\",\n      \"entityType\": \"order\",\n      \"observations\": [\n        \"1 piece of the shelf Fjord\",\n        \"waits for the shelf\"\n      ]\n    },\n    {\n      \"name\": \"shelf-fjord\",\n      \"entityType\": \"product\",\n      \"observations\": [\n        \"price: 129\",\n        \"in stock: 0\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1002\",\n      \"to\": \"shelf-fjord\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"shelf-fjord\",\n      \"to\": \"back-office\",\n      \"relationType\": \"is ordered by\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "order-1002",
+                "entityType": "order",
+                "observations": [
+                  "1 piece of the shelf Fjord",
+                  "waits for the shelf"
+                ]
+              },
+              {
+                "name": "shelf-fjord",
+                "entityType": "product",
+                "observations": [
+                  "price: 129",
+                  "in stock: 0"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1002",
+                "to": "shelf-fjord",
+                "relationType": "is for"
+              },
+              {
+                "from": "shelf-fjord",
+                "to": "back-office",
+                "relationType": "is ordered by"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 6
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 13,
+      "t_offset_ms": 23733,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 7,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "open_nodes",
+          "arguments": {
+            "names": [
+              "back-office"
+            ]
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 14,
+      "t_offset_ms": 23765,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 7,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"back-office\",\n      \"entityType\": \"team\",\n      \"observations\": [\n        \"orders new stock\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"shelf-fjord\",\n      \"to\": \"back-office\",\n      \"relationType\": \"is ordered by\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "back-office",
+                "entityType": "team",
+                "observations": [
+                  "orders new stock"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "shelf-fjord",
+                "to": "back-office",
+                "relationType": "is ordered by"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 7
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 15,
+      "t_offset_ms": 23765,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 8,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "name": "open_nodes",
+          "arguments": {
+            "names": [
+              "order-1001"
+            ]
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 16,
+      "t_offset_ms": 23797,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 8,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"order-1001\",\n      \"entityType\": \"order\",\n      \"observations\": [\n        \"2 pieces of the lamp Dune\",\n        \"sent on 3 March\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1001\",\n      \"to\": \"lamp-dune\",\n      \"relationType\": \"is for\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "order-1001",
+                "entityType": "order",
+                "observations": [
+                  "2 pieces of the lamp Dune",
+                  "sent on 3 March"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1001",
+                "to": "lamp-dune",
+                "relationType": "is for"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 8
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 17,
+      "t_offset_ms": 23797,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 9,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "open_nodes",
+          "arguments": {
+            "names": [
+              "order-1001",
+              "order-1002"
+            ]
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 18,
+      "t_offset_ms": 23828,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 9,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"order-1001\",\n      \"entityType\": \"order\",\n      \"observations\": [\n        \"2 pieces of the lamp Dune\",\n        \"sent on 3 March\"\n      ]\n    },\n    {\n      \"name\": \"order-1002\",\n      \"entityType\": \"order\",\n      \"observations\": [\n        \"1 piece of the shelf Fjord\",\n        \"waits for the shelf\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1001\",\n      \"to\": \"lamp-dune\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"order-1002\",\n      \"to\": \"shelf-fjord\",\n      \"relationType\": \"is for\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "order-1001",
+                "entityType": "order",
+                "observations": [
+                  "2 pieces of the lamp Dune",
+                  "sent on 3 March"
+                ]
+              },
+              {
+                "name": "order-1002",
+                "entityType": "order",
+                "observations": [
+                  "1 piece of the shelf Fjord",
+                  "waits for the shelf"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1001",
+                "to": "lamp-dune",
+                "relationType": "is for"
+              },
+              {
+                "from": "order-1002",
+                "to": "shelf-fjord",
+                "relationType": "is for"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 9
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 19,
+      "t_offset_ms": 23828,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 10,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "open_nodes",
+          "arguments": {
+            "names": [
+              "shelf-fjord",
+              "back-office"
+            ]
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 20,
+      "t_offset_ms": 23858,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 10,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"shelf-fjord\",\n      \"entityType\": \"product\",\n      \"observations\": [\n        \"price: 129\",\n        \"in stock: 0\"\n      ]\n    },\n    {\n      \"name\": \"back-office\",\n      \"entityType\": \"team\",\n      \"observations\": [\n        \"orders new stock\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1002\",\n      \"to\": \"shelf-fjord\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"shelf-fjord\",\n      \"to\": \"back-office\",\n      \"relationType\": \"is ordered by\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "shelf-fjord",
+                "entityType": "product",
+                "observations": [
+                  "price: 129",
+                  "in stock: 0"
+                ]
+              },
+              {
+                "name": "back-office",
+                "entityType": "team",
+                "observations": [
+                  "orders new stock"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1002",
+                "to": "shelf-fjord",
+                "relationType": "is for"
+              },
+              {
+                "from": "shelf-fjord",
+                "to": "back-office",
+                "relationType": "is ordered by"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 10
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 21,
+      "t_offset_ms": 23875,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 11,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+          "name": "open_nodes",
+          "arguments": {
+            "names": [
+              "shelf-fjord"
+            ]
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 22,
+      "t_offset_ms": 23890,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 11,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"shelf-fjord\",\n      \"entityType\": \"product\",\n      \"observations\": [\n        \"price: 129\",\n        \"in stock: 0\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"order-1002\",\n      \"to\": \"shelf-fjord\",\n      \"relationType\": \"is for\"\n    },\n    {\n      \"from\": \"shelf-fjord\",\n      \"to\": \"back-office\",\n      \"relationType\": \"is ordered by\"\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "name": "shelf-fjord",
+                "entityType": "product",
+                "observations": [
+                  "price: 129",
+                  "in stock: 0"
+                ]
+              }
+            ],
+            "relations": [
+              {
+                "from": "order-1002",
+                "to": "shelf-fjord",
+                "relationType": "is for"
+              },
+              {
+                "from": "shelf-fjord",
+                "to": "back-office",
+                "relationType": "is ordered by"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 11
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 23,
+      "t_offset_ms": 23906,
+      "sender": "client",
+      "kind": "request",
+      "method": "tools/call",
+      "msg_id": 12,
+      "payload": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+          "name": "open_nodes",
+          "arguments": {
+            "names": [
+              "order-1003"
+            ]
+          }
+        }
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    },
+    {
+      "seq": 24,
+      "t_offset_ms": 23922,
+      "sender": "server",
+      "kind": "response",
+      "method": null,
+      "msg_id": 12,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"entities\": [],\n  \"relations\": []\n}"
+            }
+          ],
+          "structuredContent": {
+            "entities": [],
+            "relations": []
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 12
+      },
+      "redacted": false,
+      "exchange": null,
+      "channel": null
+    }
+  ]
+}
