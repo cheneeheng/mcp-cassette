@@ -29,6 +29,8 @@ Do **not** run `uv add mcp-cassette` inside the clone: uv rejects it as a self-d
 
 Python ≥ 3.12, on Linux, macOS and Windows. The core install depends only on `anyio` and `pydantic`. Run the CLI as **`uv run mcp-cassette ...`** (or activate the venv first); the listings below drop the prefix.
 
+**Note on macOS:** CI starts the macOS jobs on every pull request, but they do not block a merge, so a merged change may not have run on macOS.
+
 Full chapter: [OP-01. Installation](https://github.com/cheneeheng/mcp-cassette/blob/main/docs/guide/operations/OP-01-install.md).
 
 ## 2. The upgrade tripwire

@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   newer MCP protocol in replay although the session was recorded in the older one. Setting
   `MCP_PROTOCOL_NEGOTIATION=legacy` for the recording and every replay avoids it.
 
+### Changed
+
+- The README says that the macOS jobs in CI no longer block a merge, so a merged change may
+  not have run on macOS.
+
 ### Fixed
 
 - Collecting a second session into a cassette (`new_episodes`, `serve --new-episodes`)
