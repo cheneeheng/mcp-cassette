@@ -54,6 +54,8 @@ seq   t_offset_ms  dir  kind          method                   id         bytes 
 2             156  ->   notification  notifications/initialized -             54      1 -
 3             188  ->   request       tools/call               2            107      2 -
 4             188  <-   response      -                        2            112      2 post
+5             203  ->   request       tools/call               3             97      3 -
+6             203  <-   response      -                        3             91      3 post
 ```
 
 **Verify:** the request your replay reported as unmatched either is not in the timeline, or
@@ -218,8 +220,10 @@ dependencies would be the wrong trade.
 
 ## HT-06.4 Related
 
-- [HT-09. Gate a drifting server surface](HT-09-gate-a-drifting-server.md) — both commands
-  wired into a CI gate.
+- [HT-09. Catch a server that changed under you](HT-09-gate-a-drifting-server.md) — compare a
+  cassette with the running server.
+- [OP-03.3.3](../operations/OP-03-ci.md#op-0333-wiring-it-yourself) — `diff` beside `lint` in
+  a CI gate.
 - [OP-05. Runbook: replay misses and failed recordings](../operations/OP-05-runbook-replay-misses.md)
 - [OP-04. CLI reference](../operations/OP-04-cli-reference.md)
 

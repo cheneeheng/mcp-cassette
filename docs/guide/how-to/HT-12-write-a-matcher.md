@@ -5,6 +5,7 @@
 - **When:** a replay misses although the recording holds the data, because the agent asked
   for it in another way. Also when you used `ordering` or `ignore_params` before 0.6.0
   ([HT-12.8](#ht-128-what-breaks-for-a-user-of-050)).
+- **Version:** from 0.6.0. In 0.5.0 the marker ignores `matcher=` without an error.
 - **Prerequisites:** a cassette with a few runs in it, and the report of the failed replay.
 
 A **matcher** is one Python function in a file of yours. For each request of a replay it

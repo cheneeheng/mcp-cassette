@@ -20,6 +20,8 @@ replays.
 | `ci/` | Copy-in configs for the packaged GitHub Action (`cassettes.yml`) and pre-commit hooks (`pre-commit-config.yaml`). |
 | `test_echo.py` | Four pytest examples built on the `mcp_cassette` fixture (stdio). |
 | `test_echo_http.py` | One pytest example built on `mcp_cassette.server_url` (Streamable HTTP; needs the `[http]` extra — the repo's dev group has it). |
+| `test_tripwire.py` | `mcp-cassette check` against the running `echo_server.py`: exit `0` while its tools are unchanged, `5` when they changed. |
+| `test_divergence.py` | A changed agent leaves the recording: replay stops at that step, exits `3`, and shows the recorded call beside the new one. |
 | `test_redaction.py` | Free-text PII redaction: the three strategies, the stable and env salts, the profile the commit gate checks, separator-folded key globs, a non-JSON-RPC object, and `pii_packs=` on the fixture door. |
 | `test_lint_v4.py` | Rules R005 (secrets), R006 (schema text), R007 (lookalike names), `--annotate github`, `--require-redaction`, a pack targeting the `name` surface, unknown rule ids, and multi-cassette arity. |
 | `test_claims.py` | The single-writer claim: a second recorder is refused, a `once` session waits and then replays what the writer recorded, the CLI exits `6`, `--force` breaks it, readers share freely. |
@@ -111,6 +113,14 @@ from the two real servers on made-up data, and the shared folder was then writte
   the agent's config. First run it is a recording proxy in front of the real server;
   every run after it is a local mock server rebuilt from the cassette — the test then
   passes a *dead* URL to prove the remote is never contacted.
+- **`test_tripwire.py`** — `mcp-cassette check` starts `echo_server.py` and compares its tool
+  list with a committed cassette. Against `tools.mcp.json` nothing changed and it exits `0`;
+  against `tools-v2.mcp.json` it exits `5` and names the changed `echo` tool. See
+  [HT-09](../docs/guide/how-to/HT-09-gate-a-drifting-server.md).
+- **`test_divergence.py`** — the agent echoes different text than it did when the cassette was
+  recorded. Replay stops at step 2 with exit `3` and a diff of the two calls, and the later
+  `add` call is never answered. See
+  [OP-05](../docs/guide/operations/OP-05-runbook-replay-misses.md).
 
 The v4 tests below record into pytest's temporary directory or only read committed
 cassettes. `MCP_CASSETTE_MODE` outranks the library door's `mode=` argument, so the
@@ -389,16 +399,18 @@ mcp-cassette diff examples/cassettes/tools.mcp.json \
 ```
 
 The schema change carries no suspicious wording, so only `diff` catches it — which is why
-both steps exist. Walked through in
-[HT-09. Gate a drifting server surface](../docs/guide/how-to/HT-09-gate-a-drifting-server.md).
+both steps exist. To wire them into a pipeline, see
+[OP-03.3.3](../docs/guide/operations/OP-03-ci.md#op-0333-wiring-it-yourself). To compare a
+cassette with the running server, see
+[HT-09. Catch a server that changed under you](../docs/guide/how-to/HT-09-gate-a-drifting-server.md).
 
 Each finding carries a JSON-pointer locator into the cassette (open it and jump
-there). Exit `0` means no error-severity findings — warnings (R003 duplicate tool
-names, R004 instruction-shaped result text) alone don't fail the run. These are
-heuristic pattern rules, not a guarantee.
+there). Exit `0` means no error-severity findings — warnings (R003 to R007) alone don't
+fail the run. These are heuristic pattern rules, not a guarantee.
 
-Exit `0` can also mean there was nothing to scan. Lint reads tool descriptions from a
-`tools/list` response and text from `tools/call` results, and nothing else — so the
+Exit `0` can also mean there was nothing to scan. The pattern rules read tool definitions
+from `tools/list` responses (names, descriptions, `inputSchema` descriptions and enum
+values) and text from `tools/call` results; only R005 reads every string — so the
 [golden cassette](#the-golden-cassette), which holds two `tools/call`s and no
 `tools/list`, can never produce an R001 no matter what the server said. A clean lint
 means "nothing matched" or "nothing to match"; `mcp-cassette inspect <cassette>` tells

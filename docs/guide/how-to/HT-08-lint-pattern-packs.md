@@ -216,9 +216,9 @@ All exit `2`, all naming the file and the offending key:
 
 - [HT-07. Redact secrets](HT-07-redact-secrets.md) — redaction hides **values** at record
   time; packs detect **phrasing** at lint time. Different jobs, often confused.
-- [HT-09. Gate a drifting server surface](HT-09-gate-a-drifting-server.md)
+- [HT-09. Catch a server that changed under you](HT-09-gate-a-drifting-server.md)
 - [OP-03. CI pipeline](../operations/OP-03-ci.md)
 
 ---
 
-[← HT-07 Redact secrets from cassettes](HT-07-redact-secrets.md) · [Guide index](../index.md) · [HT-09 Gate a drifting server surface →](HT-09-gate-a-drifting-server.md)
+[← HT-07 Redact secrets from cassettes](HT-07-redact-secrets.md) · [Guide index](../index.md) · [HT-09 Catch a server that changed under you →](HT-09-gate-a-drifting-server.md)
