@@ -101,7 +101,7 @@ mcp-cassette: replay diverged at step 2: tools/call: no recorded call matches
 
 The run exits `3` and the fixture fails the test with the same block. Replay never falls through to the live server, because live data would make the comparison with the old agent unfair. Trace metadata in `params._meta`, where Langfuse and OpenTelemetry put a fresh id on every call, never decides a match. For an agent that recovers from a failed call, `on_unmatched="error"` on the marker (`serve --on-unmatched error`) answers the miss with an error and keeps serving; the run still exits `3`.
 
-Matching is exact, but different calls may come in any order. When your agent asks for the same data in another way, such as two files in one call instead of two, write a **matcher**: one Python function in your tests that picks a recorded answer or builds one from several.
+Matching is exact, but different calls may come in any order. When your agent asks for the same data in another way, such as two files in one call instead of two, write a **matcher** (from 0.6.0): one Python function in your tests that picks a recorded answer or builds one from several.
 
 ```python
 @pytest.mark.mcp_cassette(matcher="tests/matchers/files.py")

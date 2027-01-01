@@ -75,8 +75,9 @@ record.
 | `all` | record | re-record |
 | `new_episodes` | record | replay; misses fall through to the real server and are appended |
 
-Through this door, "fail" means `finalize()` raises `CassetteError` for the missing
-cassette.
+Through this door, "fail" means `server_command()` or `server_url()` raises `CassetteError`
+for the missing cassette, inside the block. A block that calls neither ends without an
+error.
 
 `resolve_mode()` is exported if you want the resolved value without opening a session.
 An unknown mode raises `ValueError` naming the bad value, its source (`env
@@ -113,7 +114,8 @@ back; nothing keeps a previous version for you.
 Unlike the fixture (which passes pytest's `tmp_path`), `use_cassette` creates a
 `TemporaryDirectory` for the session report and removes it on exit — so you never find
 untracked JSON next to cassettes you commit. Pass `report_path=` to opt into a durable
-file. The faults sidecar derives from the report's directory and is cleaned up with it.
+file. The faults sidecar always goes to a temporary directory of its own, which the session
+removes when it closes, also with `report_path=`.
 
 ## HT-03.7 Faults, matching, and pacing
 

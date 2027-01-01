@@ -33,7 +33,7 @@ Step 5 is the one non-negotiable pipeline setting: in `none` mode a missing cass
 the test instead of silently recording against a live server. Set it in the CI environment,
 never in a developer shell. Full pipeline wiring is [OP-03](OP-03-ci.md).
 
-**Verify:** step 3 prints usage listing `record`, `serve`, `inspect`, `diff`, `lint`; step 4
+**Verify:** step 3 prints usage listing the subcommands, `record` and `serve` first; step 4
 prints a line pointing at `.../mcp_cassette/pytest_plugin.py`. If step 4 prints nothing, go
 to [OP-01.3](#op-013-post-install-health-check).
 
@@ -118,10 +118,11 @@ checkout's virtualenv.
    uv run mcp-cassette --help
    ```
 
-   Expected: usage text whose first line lists all five subcommands.
+   Expected: usage text that starts with the subcommands.
 
    ```
-   usage: mcp-cassette [-h] {record,serve,inspect,diff,lint} ...
+   usage: mcp-cassette [-h]
+                       {record,serve,inspect,check,check-matcher,diff,lint} ...
    ```
 
    There is no `--version` flag. To check the installed version:

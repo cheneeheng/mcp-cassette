@@ -158,7 +158,8 @@ everything up to the last checkpoint.
    there would silently replay as a finished recording.
 
 4. **Unattended runs that never end.** `record` finishes on client EOF or on a signal. If
-   nobody is there to interrupt it, add `--max-idle SECONDS`.
+   nobody is there to interrupt an HTTP recording (`--url`), add `--max-idle SECONDS`. A
+   stdio recording has no such flag: make the client close its stdin.
 
 ### OP-05.2.2 Verification
 

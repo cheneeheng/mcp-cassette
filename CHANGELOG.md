@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, `record` and `serve --new-episodes` over stdio no longer hang when the server
   crashes. They end with the server's exit code. A recording stopped with Ctrl+Break ends
   with `130`, also when the server ends first.
+- Guide pages that said something else than the tool does: `--max-idle` is for HTTP
+  recordings only, `server_command()` or `server_url()` raises when `none` mode finds no
+  cassette, and blocks that inject faults may share a cassette. `on_unmatched`, `pace`,
+  `pace_scale` and `pace_cap_ms` are now in the tables of OP-02, and the README and HT-12
+  say that matchers need 0.6.0.
 
 ## [0.5.0] - 2026-11-23
 

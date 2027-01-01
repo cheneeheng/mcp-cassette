@@ -75,8 +75,8 @@ either way:
        run_my_agent(mcp_servers={"search": {"command": cmd[0], "args": cmd[1:]}})
    ```
 
-2. To run a matrix, open one block per fault. Two blocks on the *same* cassette path
-   concurrently is unsupported.
+2. To run a matrix, open one block per fault. The blocks may share one cassette and may be
+   open at the same time, because faults only replay and replay only reads the cassette.
 
 `mode="none"` is worth being explicit about here: faults need a replay action
 ([HT-04.4](#faults-under-a-recording-mode)), and `none` fails loudly if the cassette is

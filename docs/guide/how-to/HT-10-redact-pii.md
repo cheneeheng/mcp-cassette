@@ -197,4 +197,4 @@ because they can compute the same pseudonym. When that matters, record with
 
 ---
 
-[← HT-09 Gate a drifting server surface](HT-09-gate-a-drifting-server.md) · [Guide index](../index.md) · [HT-11 Detect secrets that got through →](HT-11-detect-secrets.md)
+[← HT-09 Catch a server that changed under you](HT-09-gate-a-drifting-server.md) · [Guide index](../index.md) · [HT-11 Detect secrets that got through →](HT-11-detect-secrets.md)

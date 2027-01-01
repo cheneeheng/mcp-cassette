@@ -44,7 +44,7 @@ jobs:
       # cassettes would rot unnoticed. They are the surface people evaluate the
       # project on.
       - run: uv run pytest examples/ -q
-      # The two-step gate walked through in HT-09, asserted by exit code so the
+      # The lint and diff gate shown in OP-03.3.3, asserted by exit code so the
       # documented numbers cannot drift away from what the tool does.
       - name: Cassette gate
         shell: bash

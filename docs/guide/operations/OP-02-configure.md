@@ -16,6 +16,7 @@ detail section it points at. `use_cassette_async` takes the same keywords as
 | record mode | `mode=` / `mcp_cassette_mode` | `mode=` | pick `record` or `serve` | [OP-02.1](#op-021-record-mode) |
 | cassette path | `cassette=` / `mcp_cassette_dir` | `cassette` argument | `--cassette PATH` / positional | [OP-02.2](#op-022-ini-options) |
 | matcher file | `matcher=` | `MatchConfig(matcher=)` | `--matcher` | [OP-02.4](#op-024-matching) |
+| what a miss does | `on_unmatched=` | `MatchConfig(on_unmatched=)` | `--on-unmatched` | [OP-02.4](#op-024-matching) |
 | protocol rewrite | `rewrite_protocol_version=` | `MatchConfig(rewrite_protocol_version=)` | `--rewrite-protocol-version` | [OP-02.4](#op-024-matching) |
 | faults | `with_faults(...)` | `faults=` | `--faults PATH` | [HT-04](../how-to/HT-04-inject-faults.md) |
 | pacing | `pace=`, `pace_scale=`, `pace_cap_ms=` | `pace=PaceConfig(...)` | `--pace`, `--pace-scale`, `--pace-cap-ms` | [HT-05](../how-to/HT-05-replay-timing.md) |
@@ -25,8 +26,9 @@ detail section it points at. `use_cassette_async` takes the same keywords as
 
 Two rows are deliberately uneven. `MCP_CASSETTE_MODE` is the only genuinely cross-door
 *environment* setting — every door delegates to `resolve_mode`, which is what makes the
-CI `none` invariant hold everywhere. Redaction and checkpointing are record-time proxy
-settings and are reachable only from the CLI or from `StdioRecordingProxy` directly; see
+CI `none` invariant hold everywhere. Structural redaction rules and checkpointing are
+record-time proxy settings and are reachable only from the CLI or from
+`StdioRecordingProxy` directly; see
 [HT-07.3](../how-to/HT-07-redact-secrets.md#ht-073-the-gap-in-the-fixture-and-use_cassette)
 for what to do when you need a custom rule from a pytest suite.
 
@@ -39,8 +41,8 @@ The mode decides, once per test run, whether that run records or replays; the re
 unit is always the entire session, never an individual tool call (see §HT-01.4).
 
 Valid values are `once`, `none`, `all`, `new_episodes`. Anything else raises
-`ValueError: invalid mcp_cassette mode <value>; expected one of ('once', 'none', 'all',
-'new_episodes')`.
+`ValueError: invalid mcp_cassette mode <value> from <source>; expected one of ('once',
+'none', 'all', 'new_episodes')`.
 
 | Mode | Cassette absent | Cassette present | Use it for |
 |---|---|---|---|
@@ -120,6 +122,9 @@ directory env var would reach exactly one door of four.
 | `matcher` | none | Your Python file that decides which recorded answer a request gets. A relative path counts from pytest's `rootpath`. |
 | `on_unmatched` | `stop` | `stop` ends replay at the first miss with a divergence report; `error` answers it with an error and keeps serving. |
 | `rewrite_protocol_version` | `False` | Answer `initialize` with the client's requested `protocolVersion` instead of the recorded one. |
+| `pace` | off | `recorded` replays the recorded gaps between messages. See [HT-05](../how-to/HT-05-replay-timing.md). |
+| `pace_scale` | `1.0` | Multiplies every recorded gap. |
+| `pace_cap_ms` | `5000` | Longest single gap, in milliseconds. `0` removes the cap. |
 | `pii_packs` | `[]` | Redaction pack files: applied when recording, and used to resolve the manifest's packs when replaying. |
 
 An unknown keyword fails the test at setup and names it. Only the marker closest to the test
@@ -185,10 +190,12 @@ existence and a truncated file there would replay as a finished recording.
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--max-idle SECONDS` | off | End the recording after this much client inactivity. |
+| `--max-idle SECONDS` | off | End the recording after this much client inactivity. HTTP recording (`--url`) only. |
 
 Recording otherwise ends on client EOF or on an interrupt signal. `--max-idle` is the
-escape hatch for a recording run with nobody around to press Ctrl+C.
+escape hatch for an HTTP recording with nobody around to press Ctrl+C. With a stdio
+`-- CMD` it is a usage error (exit `2`): there the client ends the recording by closing
+stdin.
 
 ## OP-02.8 Shutdown behaviour
 

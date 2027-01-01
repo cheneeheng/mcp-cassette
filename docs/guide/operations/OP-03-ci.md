@@ -165,7 +165,7 @@ cannot distinguish from a short one. `record` returns the wrapped server's own e
 code, so a non-zero step is the earliest signal.
 
 **If it fails:** a red drift gate is a diff to read, not a failure to re-record away —
-[HT-09.5](../how-to/HT-09-gate-a-drifting-server.md#ht-095-when-the-gate-goes-red).
+[HT-09.3](../how-to/HT-09-gate-a-drifting-server.md#ht-093-accept-a-change).
 
 ### OP-03.3.3 Wiring it yourself
 
@@ -188,9 +188,9 @@ generic while meaning something project-specific — see
 [HT-08. Lint with your own pattern packs](../how-to/HT-08-lint-pattern-packs.md). `diff`
 exits `5` when tool descriptions or schemas moved; see
 [HT-06. Inspect and diff cassettes](../how-to/HT-06-inspect-and-diff.md) for how it differs
-from `R002`, and [HT-09. Gate a drifting server surface](../how-to/HT-09-gate-a-drifting-server.md)
-for a worked example with both steps firing. Add `--annotate github` to `lint` to get the
-same pull-request annotations the Action emits.
+from `R002`. To compare a cassette with the running server instead, see
+[HT-09. Catch a server that changed under you](../how-to/HT-09-gate-a-drifting-server.md).
+Add `--annotate github` to `lint` to get the same pull-request annotations the Action emits.
 
 **Verify:** run the gate against the bundled fixtures from a clone; the two commands must
 exit `4` and `5` respectively, with no server and no network.
@@ -261,7 +261,8 @@ cassette, so assert it rather than trusting it:
 Linux, macOS, and Windows are all supported. Shutdown is signal-driven on both families
 and converges on the same behaviour: finalize the cassette, then exit `130`. SIGTERM has
 no graceful-finalize semantics on Windows — use CTRL_BREAK there, or `--max-idle` for
-unattended runs. The Action's steps run under `bash` on every runner, Windows included.
+unattended HTTP recordings (`--url`). The Action's steps run under `bash` on every runner,
+Windows included.
 
 ## OP-03.8 Escalation
 
